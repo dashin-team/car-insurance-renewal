@@ -7,7 +7,7 @@ export function AuthFrame({
   footer,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   children: React.ReactNode;
   footer: React.ReactNode;
 }) {
@@ -36,7 +36,7 @@ export function AuthFrame({
         </Link>
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-8">
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">{subtitle}</p>
+          {subtitle ? <p className="mt-2 text-sm leading-6 text-muted-foreground">{subtitle}</p> : null}
           <div className="mt-6 rounded-2xl border bg-card p-5 shadow-sm">{children}</div>
           <div className="mt-4 text-sm text-muted-foreground">{footer}</div>
         </div>

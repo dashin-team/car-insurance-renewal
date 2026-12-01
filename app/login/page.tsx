@@ -14,7 +14,6 @@ export default async function LoginPage() {
   return (
     <AuthFrame
       title="夥伴登入"
-      subtitle="使用管理員發給你的帳號與密碼。登入後只會看到自己的客戶。"
       footer={
         allowSignup ? (
           <p>
