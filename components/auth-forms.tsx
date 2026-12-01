@@ -50,7 +50,7 @@ export function SignupForm() {
       <Field label="帳號" htmlFor="username" error={state.fieldErrors?.username} hint="英數 3–32 碼，用來登入。">
         <Input id="username" name="username" autoComplete="username" required className={controlClass} />
       </Field>
-      <Field label="顯示名稱" htmlFor="displayName" error={state.fieldErrors?.displayName} hint="會出現在續保訊息的署名。">
+      <Field label="顯示名稱" htmlFor="displayName" error={state.fieldErrors?.displayName} hint="登入後顯示在選單上的名字。">
         <Input id="displayName" name="displayName" autoComplete="name" required className={controlClass} />
       </Field>
       <Field label="密碼" htmlFor="password" error={state.fieldErrors?.password} hint="至少 8 個字元。">

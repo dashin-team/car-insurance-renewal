@@ -1,21 +1,6 @@
 export const SESSION_COOKIE = "nanen_session";
 export const SESSION_DAYS = 14;
 
-export const INSURERS = [
-  "富邦產險",
-  "國泰產險",
-  "新安東京海上",
-  "明台產險",
-  "旺旺友聯",
-  "泰安產險",
-  "新光產險",
-  "華南產險",
-  "第一產險",
-  "兆豐產險",
-  "和泰產險",
-  "台灣產物",
-] as const;
-
 export type Bucket = "expired" | "d30" | "d60" | "d90" | "later";
 export type ReminderLevel = "expired" | "d7" | "d30" | "d60";
 export type Role = "admin" | "agent";

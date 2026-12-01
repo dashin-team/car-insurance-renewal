@@ -13,7 +13,7 @@ export function ProfileForm({ displayName }: { displayName: string }) {
   const [state, action, pending] = useActionState(saveProfile, initial);
   return (
     <form action={action} className="grid gap-3">
-      <Field label="顯示名稱" htmlFor="displayName" error={state.fieldErrors?.displayName} hint="續保訊息裡的署名。">
+      <Field label="顯示名稱" htmlFor="displayName" error={state.fieldErrors?.displayName} hint="登入後顯示在選單上的名字。">
         <Input id="displayName" name="displayName" defaultValue={displayName} required className={controlClass} />
       </Field>
       {state.ok ? <p className="text-sm text-[#0f6e6b]">{state.ok}</p> : null}

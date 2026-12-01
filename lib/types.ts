@@ -10,20 +10,21 @@ export type SessionUser = {
 
 export type ClientInput = {
   name: string;
-  contact: string;
   plate: string;
-  carModel: string;
-  insurer: string;
-  policyNumber: string;
-  policyStart: string | null;
-  policyEnd: string;
-  coverageNotes: string;
-  premium: number | null;
+  carType: string;
+  ctDate: string | null;
+  voDate: string | null;
+  note: string;
+  ctRenewedAt: string | null;
+  ctPrevDate: string | null;
+  voRenewedAt: string | null;
+  voPrevDate: string | null;
 };
 
 export type ClientRecord = ClientInput & {
   id: number;
   userId: number;
+  legacyPolicyEnd: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -49,6 +50,8 @@ export type ReminderItem = {
   client: ClientRecord;
   days: number;
   level: ReminderLevel;
+  label: string;
+  iso: string;
   read: boolean;
 };
 

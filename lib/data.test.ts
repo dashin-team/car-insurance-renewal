@@ -6,11 +6,12 @@ import {
   findUserByUsername,
   getClient,
   insertClient,
-  insertClients,
   insertUser,
   listClients,
   markReminderRead,
   readKeys,
+  saveIntakeRows,
+  updateClient,
 } from "@/lib/data";
 import { databaseUrlFromEnv, prepareDatabase } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/passwords";
@@ -21,15 +22,15 @@ import type { ClientInput } from "@/lib/types";
 
 const sample = (plate: string): ClientInput => ({
   name: "測試客戶",
-  contact: "0912000000",
   plate,
-  carModel: "Altis",
-  insurer: "富邦產險",
-  policyNumber: plate,
-  policyStart: "2025-12-01",
-  policyEnd: "2026-12-20",
-  coverageNotes: "強制險",
-  premium: 12000,
+  carType: "03 自用小客車",
+  ctDate: "2026-12-20",
+  voDate: null,
+  note: "備註",
+  ctRenewedAt: null,
+  ctPrevDate: null,
+  voRenewedAt: null,
+  voPrevDate: null,
 });
 
 test("password hash verifies only the original password", () => {
@@ -61,11 +62,12 @@ test("database url prefers Netlify Database, then the legacy name, then DATABASE
   assert.equal(databaseUrlFromEnv({}), undefined);
 });
 
-test("committed Netlify migration matches the schema applied at startup", () => {
-  const migration = MIGRATIONS[0];
-  assert.ok(migration);
-  const disk = readFileSync(`netlify/database/migrations/${migration.id}.sql`, "utf8");
-  assert.equal(disk, migrationSql(migration));
+test("committed Netlify migrations match the schema applied at startup", () => {
+  assert.ok(MIGRATIONS.length >= 2);
+  for (const migration of MIGRATIONS) {
+    const disk = readFileSync(`netlify/database/migrations/${migration.id}.sql`, "utf8");
+    assert.equal(disk, migrationSql(migration));
+  }
 });
 
 test("first admin password comes from INITIAL_ADMIN_PASSWORD or is generated once", async () => {
@@ -160,8 +162,7 @@ test("each user only sees their own clients", async () => {
     assert.equal(await getClient(db, agentId, adminClient), null);
     assert.equal((await getClient(db, adminId, adminClient))?.plate, "AAA-1111");
 
-    assert.equal(await insertClients(db, adminId, []), 0);
-    await insertClients(db, adminId, [sample("CCC-3333")]);
+    await insertClient(db, adminId, sample("CCC-3333"));
     assert.deepEqual(
       (await listClients(db, adminId)).map((client) => client.plate).sort(),
       ["AAA-1111", "CCC-3333"],
@@ -174,6 +175,55 @@ test("each user only sees their own clients", async () => {
     await deleteUser(db, agentId);
     assert.deepEqual(await listClients(db, agentId), []);
     assert.equal((await getClient(db, adminId, adminClient))?.plate, "AAA-1111");
+  } finally {
+    await db.close();
+  }
+});
+
+test("old single policy_end stays unlabeled, and the same plate updates without touching it", async () => {
+  const db = await openDatabase({ seed: false });
+  try {
+    const userId = await insertUser(db, {
+      username: "agent.lin",
+      passwordHash: hashPassword("partner-pass"),
+      displayName: "林夥伴",
+      role: "agent",
+      messageTemplate: DEFAULT_TEMPLATE,
+    });
+    await db.query(
+      `INSERT INTO clients (user_id, name, plate, policy_end, contact, insurer, created_at, updated_at)
+       VALUES ($1, '舊客戶', 'OLD-1001', '2026-12-15', '0912000000', '舊公司', $2, $2)`,
+      [userId, new Date().toISOString()],
+    );
+    const [legacy] = await listClients(db, userId);
+    assert.ok(legacy);
+    assert.equal(legacy.ctDate, null);
+    assert.equal(legacy.voDate, null);
+    assert.equal(legacy.legacyPolicyEnd, "2026-12-15");
+    assert.equal(legacy.note, "");
+
+    const saved = await saveIntakeRows(db, userId, [
+      { name: "舊客戶", plate: "old1001", car_type: "轎車", ct_date: "2027-01-01", vo_date: "", },
+    ]);
+    assert.deepEqual(saved, { created: 0, updated: 1 });
+    const updated = await getClient(db, userId, legacy.id);
+    assert.equal(updated?.ctDate, "2027-01-01");
+    assert.equal(updated?.voDate, null);
+    assert.equal(updated?.carType, "03 自用小客車");
+    assert.equal(updated?.legacyPolicyEnd, null);
+    assert.equal(updated?.note, "");
+    const raw = await db.query("SELECT contact, insurer, policy_end FROM clients WHERE id = $1", [legacy.id]);
+    assert.equal(raw.rows[0]?.contact, "0912000000");
+    assert.equal(raw.rows[0]?.insurer, "舊公司");
+    assert.equal(String(raw.rows[0]?.policy_end).slice(0, 10), "2026-12-15");
+
+    const again = await updateClient(db, userId, legacy.id, {
+      ...sample("OLD-1001"),
+      name: "舊客戶",
+      ctDate: "2027-02-01",
+      note: "A123456789 已約",
+    });
+    assert.equal(again, true);
   } finally {
     await db.close();
   }
