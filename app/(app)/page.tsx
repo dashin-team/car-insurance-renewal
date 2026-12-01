@@ -50,8 +50,7 @@ export default async function DashboardPage({
   return (
     <div className="grid gap-5">
       <section className="rounded-2xl bg-[#13262f] px-5 py-6 text-[#f6f1e6] sm:px-6">
-        <p className="text-xs tracking-[0.18em] text-[#c4a265]">南恩通訊處 · 富邦產險</p>
-        <h1 className="mt-2 text-2xl font-semibold">
+        <h1 className="text-2xl font-semibold">
           {greeting()}，{user.displayName}
         </h1>
         <p className="mt-2 max-w-xl text-sm leading-6 text-[#f6f1e6]/75">

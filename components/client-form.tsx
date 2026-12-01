@@ -31,7 +31,7 @@ export function ClientForm({ client }: { client?: ClientRecord }) {
           <Input id="carModel" name="carModel" defaultValue={client?.carModel} className={controlClass} placeholder="例如 Toyota Corolla Cross" />
         </Field>
         <Field label="保險公司" htmlFor="insurer" error={errors.insurer}>
-          <Input id="insurer" name="insurer" list="insurers" defaultValue={client?.insurer} className={controlClass} placeholder="富邦產險" />
+          <Input id="insurer" name="insurer" list="insurers" defaultValue={client?.insurer} className={controlClass} placeholder="可從建議名單選擇" />
           <datalist id="insurers">
             {INSURERS.map((insurer) => (
               <option key={insurer} value={insurer} />

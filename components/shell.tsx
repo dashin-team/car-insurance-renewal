@@ -141,10 +141,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
       <span className="grid size-9 place-items-center rounded-lg bg-[#c4a265] text-sm font-bold text-[#13262f]">
         續
       </span>
-      <span className={compact ? "leading-tight" : ""}>
-        <span className="block text-sm font-semibold tracking-wide">車險續保通知</span>
-        <span className="block text-[11px] text-[#f4efe6]/65">南恩通訊處</span>
-      </span>
+      <span className={`text-sm font-semibold tracking-wide ${compact ? "leading-tight" : ""}`}>車險續保通知</span>
     </Link>
   );
 }
