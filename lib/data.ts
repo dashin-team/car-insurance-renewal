@@ -1,6 +1,6 @@
-import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import type { ReminderLevel, Role } from "@/lib/constants";
 import { bucketOf, daysUntil, monthKey, reminderLevel } from "@/lib/dates";
+import type { Db, SqlRow } from "@/lib/db";
 import { normalizePlate } from "@/lib/validators";
 import type {
   AccountRow,
@@ -10,7 +10,7 @@ import type {
   ReminderItem,
 } from "@/lib/types";
 
-type Row = Record<string, SQLOutputValue>;
+type Row = SqlRow;
 
 function text(row: Row, key: string): string {
   const value = row[key];
@@ -60,13 +60,13 @@ function mapClient(row: Row): ClientRecord {
 const CLIENT_COLUMNS = `id, user_id, name, contact, plate, car_model, insurer, policy_number,
   policy_start, policy_end, coverage_notes, premium, created_at, updated_at`;
 
-export function findUserByUsername(db: DatabaseSync, username: string) {
-  const row = db
-    .prepare(
-      `SELECT id, username, password_hash, display_name, role, message_template
-       FROM users WHERE username = ? COLLATE NOCASE`,
-    )
-    .get(username.trim());
+export async function findUserByUsername(db: Db, username: string) {
+  const result = await db.query(
+    `SELECT id, username, password_hash, display_name, role, message_template
+     FROM users WHERE lower(username) = lower($1)`,
+    [username.trim()],
+  );
+  const row = result.rows[0];
   if (!row) return null;
   return {
     id: integer(row, "id"),
@@ -78,13 +78,13 @@ export function findUserByUsername(db: DatabaseSync, username: string) {
   };
 }
 
-export function findUserById(db: DatabaseSync, id: number) {
-  const row = db
-    .prepare(
-      `SELECT id, username, display_name, role, message_template
-       FROM users WHERE id = ?`,
-    )
-    .get(id);
+export async function findUserById(db: Db, id: number) {
+  const result = await db.query(
+    `SELECT id, username, display_name, role, message_template
+     FROM users WHERE id = $1`,
+    [id],
+  );
+  const row = result.rows[0];
   if (!row) return null;
   return {
     id: integer(row, "id"),
@@ -95,8 +95,8 @@ export function findUserById(db: DatabaseSync, id: number) {
   };
 }
 
-export function insertUser(
-  db: DatabaseSync,
+export async function insertUser(
+  db: Db,
   input: {
     username: string;
     passwordHash: string;
@@ -104,64 +104,60 @@ export function insertUser(
     role: Role;
     messageTemplate: string;
   },
-): number {
-  const result = db
-    .prepare(
-      `INSERT INTO users (username, password_hash, display_name, role, message_template, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
+): Promise<number> {
+  const result = await db.query<{ id: number | string }>(
+    `INSERT INTO users (username, password_hash, display_name, role, message_template, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
+    [
       input.username,
       input.passwordHash,
       input.displayName,
       input.role,
       input.messageTemplate,
       new Date().toISOString(),
-    );
-  return Number(result.lastInsertRowid);
+    ],
+  );
+  return Number(result.rows[0]?.id);
 }
 
-export function updateDisplayName(db: DatabaseSync, userId: number, displayName: string) {
-  db.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(displayName, userId);
+export async function updateDisplayName(db: Db, userId: number, displayName: string) {
+  await db.query("UPDATE users SET display_name = $1 WHERE id = $2", [displayName, userId]);
 }
 
-export function updatePasswordHash(db: DatabaseSync, userId: number, passwordHash: string) {
-  db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, userId);
+export async function updatePasswordHash(db: Db, userId: number, passwordHash: string) {
+  await db.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
 }
 
-export function deleteSessionsForUser(db: DatabaseSync, userId: number) {
-  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+export async function deleteSessionsForUser(db: Db, userId: number) {
+  await db.query("DELETE FROM sessions WHERE user_id = $1", [userId]);
 }
 
-export function updateTemplate(db: DatabaseSync, userId: number, template: string) {
-  db.prepare("UPDATE users SET message_template = ? WHERE id = ?").run(template, userId);
+export async function updateTemplate(db: Db, userId: number, template: string) {
+  await db.query("UPDATE users SET message_template = $1 WHERE id = $2", [template, userId]);
 }
 
-export function updateRole(db: DatabaseSync, userId: number, role: Role) {
-  db.prepare("UPDATE users SET role = ? WHERE id = ?").run(role, userId);
+export async function updateRole(db: Db, userId: number, role: Role) {
+  await db.query("UPDATE users SET role = $1 WHERE id = $2", [role, userId]);
 }
 
-export function deleteUser(db: DatabaseSync, userId: number) {
-  db.prepare("DELETE FROM users WHERE id = ?").run(userId);
+export async function deleteUser(db: Db, userId: number) {
+  await db.query("DELETE FROM users WHERE id = $1", [userId]);
 }
 
-export function countAdmins(db: DatabaseSync): number {
-  const row = db
-    .prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'")
-    .get() as Row;
-  return integer(row, "count");
+export async function countAdmins(db: Db): Promise<number> {
+  const result = await db.query("SELECT COUNT(*)::int AS count FROM users WHERE role = 'admin'");
+  return integer(result.rows[0] ?? {}, "count");
 }
 
-export function listAccounts(db: DatabaseSync): AccountRow[] {
-  const rows = db
-    .prepare(
-      `SELECT u.id, u.username, u.display_name, u.role, u.created_at,
-              (SELECT COUNT(*) FROM clients c WHERE c.user_id = u.id) AS client_count
-       FROM users u
-       ORDER BY u.id`,
-    )
-    .all() as Row[];
-  return rows.map((row) => ({
+export async function listAccounts(db: Db): Promise<AccountRow[]> {
+  const result = await db.query(
+    `SELECT u.id, u.username, u.display_name, u.role, u.created_at,
+            (SELECT COUNT(*)::int FROM clients c WHERE c.user_id = u.id) AS client_count
+     FROM users u
+     ORDER BY u.id`,
+  );
+  return result.rows.map((row) => ({
     id: integer(row, "id"),
     username: text(row, "username"),
     displayName: text(row, "display_name"),
@@ -171,23 +167,24 @@ export function listAccounts(db: DatabaseSync): AccountRow[] {
   }));
 }
 
-export function listClients(db: DatabaseSync, userId: number): ClientRecord[] {
-  const rows = db
-    .prepare(
-      `SELECT ${CLIENT_COLUMNS} FROM clients WHERE user_id = ? ORDER BY policy_end ASC, name ASC`,
-    )
-    .all(userId) as Row[];
-  return rows.map(mapClient);
+export async function listClients(db: Db, userId: number): Promise<ClientRecord[]> {
+  const result = await db.query(
+    `SELECT ${CLIENT_COLUMNS} FROM clients WHERE user_id = $1 ORDER BY policy_end ASC, name ASC`,
+    [userId],
+  );
+  return result.rows.map(mapClient);
 }
 
-export function getClient(
-  db: DatabaseSync,
+export async function getClient(
+  db: Db,
   userId: number,
   clientId: number,
-): ClientRecord | null {
-  const row = db
-    .prepare(`SELECT ${CLIENT_COLUMNS} FROM clients WHERE id = ? AND user_id = ?`)
-    .get(clientId, userId);
+): Promise<ClientRecord | null> {
+  const result = await db.query(
+    `SELECT ${CLIENT_COLUMNS} FROM clients WHERE id = $1 AND user_id = $2`,
+    [clientId, userId],
+  );
+  const row = result.rows[0];
   return row ? mapClient(row) : null;
 }
 
@@ -209,34 +206,32 @@ function clientValues(input: ClientInput, userId: number, now: string) {
   ];
 }
 
-export function insertClient(db: DatabaseSync, userId: number, input: ClientInput): number {
+export async function insertClient(db: Db, userId: number, input: ClientInput): Promise<number> {
   const now = new Date().toISOString();
-  const result = db
-    .prepare(
-      `INSERT INTO clients (
-        user_id, name, contact, plate, car_model, insurer, policy_number,
-        policy_start, policy_end, coverage_notes, premium, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(...clientValues(input, userId, now));
-  return Number(result.lastInsertRowid);
+  const result = await db.query<{ id: number | string }>(
+    `INSERT INTO clients (
+      user_id, name, contact, plate, car_model, insurer, policy_number,
+      policy_start, policy_end, coverage_notes, premium, created_at, updated_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+    RETURNING id`,
+    clientValues(input, userId, now),
+  );
+  return Number(result.rows[0]?.id);
 }
 
-export function updateClient(
-  db: DatabaseSync,
+export async function updateClient(
+  db: Db,
   userId: number,
   clientId: number,
   input: ClientInput,
-): boolean {
+): Promise<boolean> {
   const now = new Date().toISOString();
-  const result = db
-    .prepare(
-      `UPDATE clients SET
-        name = ?, contact = ?, plate = ?, car_model = ?, insurer = ?, policy_number = ?,
-        policy_start = ?, policy_end = ?, coverage_notes = ?, premium = ?, updated_at = ?
-       WHERE id = ? AND user_id = ?`,
-    )
-    .run(
+  const result = await db.query(
+    `UPDATE clients SET
+      name = $1, contact = $2, plate = $3, car_model = $4, insurer = $5, policy_number = $6,
+      policy_start = $7, policy_end = $8, coverage_notes = $9, premium = $10, updated_at = $11
+     WHERE id = $12 AND user_id = $13`,
+    [
       input.name,
       input.contact,
       input.plate,
@@ -250,36 +245,33 @@ export function updateClient(
       now,
       clientId,
       userId,
-    );
-  return Number(result.changes) > 0;
-}
-
-export function deleteClient(db: DatabaseSync, userId: number, clientId: number): boolean {
-  const result = db
-    .prepare("DELETE FROM clients WHERE id = ? AND user_id = ?")
-    .run(clientId, userId);
-  return Number(result.changes) > 0;
-}
-
-export function insertClients(db: DatabaseSync, userId: number, rows: ClientInput[]): number {
-  if (rows.length === 0) return 0;
-  const statement = db.prepare(
-    `INSERT INTO clients (
-      user_id, name, contact, plate, car_model, insurer, policy_number,
-      policy_start, policy_end, coverage_notes, premium, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ],
   );
-  db.exec("BEGIN");
-  try {
+  return result.rowCount > 0;
+}
+
+export async function deleteClient(db: Db, userId: number, clientId: number): Promise<boolean> {
+  const result = await db.query("DELETE FROM clients WHERE id = $1 AND user_id = $2", [
+    clientId,
+    userId,
+  ]);
+  return result.rowCount > 0;
+}
+
+export async function insertClients(db: Db, userId: number, rows: ClientInput[]): Promise<number> {
+  if (rows.length === 0) return 0;
+  await db.transaction(async (tx) => {
     for (const row of rows) {
       const now = new Date().toISOString();
-      statement.run(...clientValues(row, userId, now));
+      await tx.query(
+        `INSERT INTO clients (
+          user_id, name, contact, plate, car_model, insurer, policy_number,
+          policy_start, policy_end, coverage_notes, premium, created_at, updated_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        clientValues(row, userId, now),
+      );
     }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  });
   return rows.length;
 }
 
@@ -320,11 +312,11 @@ export function policiesFor(
   return { items, counts };
 }
 
-export function readKeys(db: DatabaseSync, userId: number): Set<string> {
-  const rows = db
-    .prepare("SELECT client_id, bucket FROM reminder_reads WHERE user_id = ?")
-    .all(userId) as Row[];
-  return new Set(rows.map((row) => `${integer(row, "client_id")}:${text(row, "bucket")}`));
+export async function readKeys(db: Db, userId: number): Promise<Set<string>> {
+  const result = await db.query("SELECT client_id, bucket FROM reminder_reads WHERE user_id = $1", [
+    userId,
+  ]);
+  return new Set(result.rows.map((row) => `${integer(row, "client_id")}:${text(row, "bucket")}`));
 }
 
 export function remindersFor(
@@ -348,43 +340,39 @@ export function remindersFor(
     .sort((a, b) => Number(a.read) - Number(b.read) || a.days - b.days);
 }
 
-export function markReminderRead(
-  db: DatabaseSync,
+export async function markReminderRead(
+  db: Db,
   userId: number,
   clientId: number,
   bucket: ReminderLevel,
 ) {
-  db.prepare(
+  await db.query(
     `INSERT INTO reminder_reads (user_id, client_id, bucket, read_at)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(user_id, client_id, bucket)
-     DO UPDATE SET read_at = excluded.read_at`,
-  ).run(userId, clientId, bucket, new Date().toISOString());
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (user_id, client_id, bucket)
+     DO UPDATE SET read_at = EXCLUDED.read_at`,
+    [userId, clientId, bucket, new Date().toISOString()],
+  );
 }
 
-export function markRemindersRead(
-  db: DatabaseSync,
+export async function markRemindersRead(
+  db: Db,
   userId: number,
   items: { clientId: number; bucket: ReminderLevel }[],
 ) {
   if (items.length === 0) return;
-  const statement = db.prepare(
-    `INSERT INTO reminder_reads (user_id, client_id, bucket, read_at)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(user_id, client_id, bucket)
-     DO UPDATE SET read_at = excluded.read_at`,
-  );
   const now = new Date().toISOString();
-  db.exec("BEGIN");
-  try {
+  await db.transaction(async (tx) => {
     for (const item of items) {
-      statement.run(userId, item.clientId, item.bucket, now);
+      await tx.query(
+        `INSERT INTO reminder_reads (user_id, client_id, bucket, read_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (user_id, client_id, bucket)
+         DO UPDATE SET read_at = EXCLUDED.read_at`,
+        [userId, item.clientId, item.bucket, now],
+      );
     }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  });
 }
 
 export function monthOptions(clients: ClientRecord[], today: string): string[] {

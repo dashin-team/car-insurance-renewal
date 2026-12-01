@@ -9,8 +9,9 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const today = taipeiToday();
-  const clients = listClients(getDb(), user.id);
-  const unread = remindersFor(clients, readKeys(getDb(), user.id), today).filter((item) => !item.read)
+  const db = await getDb();
+  const [clients, reads] = await Promise.all([listClients(db, user.id), readKeys(db, user.id)]);
+  const unread = remindersFor(clients, reads, today).filter((item) => !item.read)
     .length;
 
   return (

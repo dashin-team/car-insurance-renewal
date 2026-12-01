@@ -1,0 +1,13 @@
+# Git deploy of this Next.js app. Netlify applies its OpenNext adapter
+# automatically; do not pin @netlify/plugin-nextjs.
+#
+# @netlify/database in package.json provisions Netlify Database and injects
+# NETLIFY_DB_URL. SQL in netlify/database/migrations is applied on deploy.
+# The app also applies that schema on first use, so DATABASE_URL (Neon or any
+# other Postgres) works without the Netlify migration runner.
+
+[build]
+  command = "npm run build"
+
+[build.environment]
+  NODE_VERSION = "22"

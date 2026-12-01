@@ -18,7 +18,7 @@ export default async function UsersPage({
   const params = await searchParams;
   const error = one(params.error);
   const notice = one(params.notice);
-  const accounts = listAccounts(getDb());
+  const accounts = await listAccounts(await getDb());
 
   return (
     <div className="grid gap-5">

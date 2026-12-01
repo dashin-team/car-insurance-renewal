@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { findUserByUsername, getClient, insertClient, insertUser, listClients } from "@/lib/data";
-import { openDatabase } from "@/lib/db";
+import {
+  deleteUser,
+  findUserByUsername,
+  getClient,
+  insertClient,
+  insertClients,
+  insertUser,
+  listClients,
+  markReminderRead,
+  readKeys,
+} from "@/lib/data";
+import { databaseUrlFromEnv, prepareDatabase } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/passwords";
+import { MIGRATIONS, migrationSql } from "@/lib/schema";
+import { openDatabase } from "@/lib/test-db";
 import { DEFAULT_TEMPLATE } from "@/lib/template";
 import type { ClientInput } from "@/lib/types";
 
@@ -25,63 +38,143 @@ test("password hash verifies only the original password", () => {
   assert.equal(verifyPassword("wrong-password", hash), false);
 });
 
-test("first admin password comes from INITIAL_ADMIN_PASSWORD or is generated once", () => {
-  const previous = process.env.INITIAL_ADMIN_PASSWORD;
+test("database url prefers Netlify Database, then the legacy name, then DATABASE_URL", () => {
+  assert.equal(
+    databaseUrlFromEnv({
+      NETLIFY_DB_URL: "postgres://netlify.example/app",
+      NETLIFY_DATABASE_URL: "postgres://legacy.example/app",
+      DATABASE_URL: "postgres://neon.example/app",
+    }),
+    "postgres://netlify.example/app",
+  );
+  assert.equal(
+    databaseUrlFromEnv({
+      NETLIFY_DATABASE_URL: "postgres://legacy.example/app",
+      DATABASE_URL: "postgres://neon.example/app",
+    }),
+    "postgres://legacy.example/app",
+  );
+  assert.equal(
+    databaseUrlFromEnv({ DATABASE_URL: "postgres://neon.example/app" }),
+    "postgres://neon.example/app",
+  );
+  assert.equal(databaseUrlFromEnv({}), undefined);
+});
+
+test("committed Netlify migration matches the schema applied at startup", () => {
+  const migration = MIGRATIONS[0];
+  assert.ok(migration);
+  const disk = readFileSync(`netlify/database/migrations/${migration.id}.sql`, "utf8");
+  assert.equal(disk, migrationSql(migration));
+});
+
+test("first admin password comes from INITIAL_ADMIN_PASSWORD or is generated once", async () => {
+  const previousPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  const previousUsername = process.env.ADMIN_USERNAME;
   const originalInfo = console.info;
   try {
+    process.env.ADMIN_USERNAME = "admin";
     process.env.INITIAL_ADMIN_PASSWORD = "from-env-only";
-    const fromEnv = openDatabase(":memory:");
-    const envAdmin = findUserByUsername(fromEnv, "admin");
+    const fromEnv = await openDatabase();
+    const envAdmin = await findUserByUsername(fromEnv, "admin");
     assert.ok(envAdmin);
     assert.equal(verifyPassword("from-env-only", envAdmin.passwordHash), true);
-    fromEnv.close();
+    await prepareDatabase(fromEnv);
+    const again = await findUserByUsername(fromEnv, "ADMIN");
+    assert.equal(again?.passwordHash, envAdmin.passwordHash);
+    await fromEnv.close();
 
     delete process.env.INITIAL_ADMIN_PASSWORD;
     const messages: string[] = [];
     console.info = (...args: unknown[]) => {
       messages.push(args.map(String).join(" "));
     };
-    const generated = openDatabase(":memory:");
-    const generatedAdmin = findUserByUsername(generated, "admin");
+    const generated = await openDatabase();
+    const generatedAdmin = await findUserByUsername(generated, "admin");
     assert.ok(generatedAdmin);
     assert.equal(messages.length, 1);
     const logged = messages[0]?.match(/密碼：([^。\s]+)/)?.[1];
     assert.ok(logged);
     assert.equal(logged.length >= 16, true);
     assert.equal(verifyPassword(logged, generatedAdmin.passwordHash), true);
-    generated.close();
+    await prepareDatabase(generated);
+    assert.equal(messages.length, 1);
+    await generated.close();
   } finally {
     console.info = originalInfo;
-    if (previous === undefined) delete process.env.INITIAL_ADMIN_PASSWORD;
-    else process.env.INITIAL_ADMIN_PASSWORD = previous;
+    if (previousPassword === undefined) delete process.env.INITIAL_ADMIN_PASSWORD;
+    else process.env.INITIAL_ADMIN_PASSWORD = previousPassword;
+    if (previousUsername === undefined) delete process.env.ADMIN_USERNAME;
+    else process.env.ADMIN_USERNAME = previousUsername;
   }
 });
 
-test("each user only sees their own clients", () => {
-  const db = openDatabase(":memory:", { seed: false });
-  const template = DEFAULT_TEMPLATE;
-  const adminId = insertUser(db, {
-    username: "admin",
-    passwordHash: hashPassword("sample-password-1"),
-    displayName: "系統管理員",
-    role: "admin",
-    messageTemplate: template,
-  });
-  const agentId = insertUser(db, {
-    username: "agent.lin",
-    passwordHash: hashPassword("partner-pass"),
-    displayName: "林夥伴",
-    role: "agent",
-    messageTemplate: template,
-  });
-  const adminClient = insertClient(db, adminId, sample("AAA-1111"));
-  insertClient(db, agentId, sample("BBB-2222"));
+test("initial admin username may be non-ASCII, such as 南恩", async () => {
+  const previousPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  const previousUsername = process.env.ADMIN_USERNAME;
+  try {
+    process.env.ADMIN_USERNAME = "南恩";
+    process.env.INITIAL_ADMIN_PASSWORD = "office-pass-1";
+    const db = await openDatabase();
+    const admin = await findUserByUsername(db, "南恩");
+    assert.ok(admin);
+    assert.equal(admin.username, "南恩");
+    assert.equal(admin.role, "admin");
+    assert.equal(verifyPassword("office-pass-1", admin.passwordHash), true);
+    await db.close();
+  } finally {
+    if (previousPassword === undefined) delete process.env.INITIAL_ADMIN_PASSWORD;
+    else process.env.INITIAL_ADMIN_PASSWORD = previousPassword;
+    if (previousUsername === undefined) delete process.env.ADMIN_USERNAME;
+    else process.env.ADMIN_USERNAME = previousUsername;
+  }
+});
 
-  assert.deepEqual(
-    listClients(db, agentId).map((client) => client.plate),
-    ["BBB-2222"],
-  );
-  assert.equal(getClient(db, agentId, adminClient), null);
-  assert.equal(getClient(db, adminId, adminClient)?.plate, "AAA-1111");
-  db.close();
+test("each user only sees their own clients", async () => {
+  const db = await openDatabase({ seed: false });
+  try {
+    const template = DEFAULT_TEMPLATE;
+    const adminId = await insertUser(db, {
+      username: "admin",
+      passwordHash: hashPassword("sample-password-1"),
+      displayName: "系統管理員",
+      role: "admin",
+      messageTemplate: template,
+    });
+    const agentId = await insertUser(db, {
+      username: "agent.lin",
+      passwordHash: hashPassword("partner-pass"),
+      displayName: "林夥伴",
+      role: "agent",
+      messageTemplate: template,
+    });
+    const found = await findUserByUsername(db, "AGENT.LIN");
+    assert.equal(found?.id, agentId);
+    const adminClient = await insertClient(db, adminId, sample("AAA-1111"));
+    await insertClient(db, agentId, sample("BBB-2222"));
+
+    assert.deepEqual(
+      (await listClients(db, agentId)).map((client) => client.plate),
+      ["BBB-2222"],
+    );
+    assert.equal(await getClient(db, agentId, adminClient), null);
+    assert.equal((await getClient(db, adminId, adminClient))?.plate, "AAA-1111");
+
+    assert.equal(await insertClients(db, adminId, []), 0);
+    await insertClients(db, adminId, [sample("CCC-3333")]);
+    assert.deepEqual(
+      (await listClients(db, adminId)).map((client) => client.plate).sort(),
+      ["AAA-1111", "CCC-3333"],
+    );
+    await markReminderRead(db, adminId, adminClient, "d30");
+    await markReminderRead(db, adminId, adminClient, "d30");
+    assert.equal((await readKeys(db, adminId)).has(`${adminClient}:d30`), true);
+    assert.equal((await readKeys(db, agentId)).size, 0);
+
+    await deleteUser(db, agentId);
+    assert.deepEqual(await listClients(db, agentId), []);
+    assert.equal((await getClient(db, adminId, adminClient))?.plate, "AAA-1111");
+  } finally {
+    await db.close();
+  }
 });

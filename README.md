@@ -5,17 +5,23 @@
 ## 技術
 
 - Next.js、React、TypeScript、Tailwind CSS、shadcn/ui
-- SQLite（Node.js 內建的 `node:sqlite`），資料檔在 `data/nanen.db`
-- 密碼以 scrypt 雜湊，登入狀態存在 httpOnly cookie，工作階段 14 天
+- Postgres。部署到 Netlify 時使用 [Netlify Database](https://docs.netlify.com/build/data-and-storage/netlify-database/)（`@netlify/database`，連線字串是 `NETLIFY_DB_URL`）。沒有 Netlify Database 時，改用任何 Postgres 的 `DATABASE_URL`（例如 [Neon 免費方案](https://neon.tech)）
+- 密碼以 scrypt 雜湊，登入狀態存在 httpOnly cookie，工作階段 14 天。工作階段存在資料庫，重新部署不會把人登出
 
 需要 Node.js 22 以上。
 
 ## 本機執行
 
+先準備一個 Postgres，並把連線字串放進環境變數。不要把連線字串或密碼寫進檔案再提交。
+
 ```bash
 npm install
+export DATABASE_URL="postgres://USER:PASSWORD@HOST/DB?sslmode=require"
+npm run db:migrate
 npm run dev
 ```
+
+`db:migrate` 可以省略。第一次有請求進來時，程式也會自己建立資料表並視需要建立管理員。
 
 瀏覽器開啟 [http://localhost:43123](http://localhost:43123)。
 
@@ -26,15 +32,17 @@ npm run build
 npm start
 ```
 
+`npm test` 使用記憶體內的 Postgres，不需要 `DATABASE_URL`。
+
 第一次啟動、而且資料庫裡還沒有任何使用者時，會建立一位管理員。
 
 ## 初始管理員
 
-帳號預設是 `admin`，可用環境變數 `ADMIN_USERNAME` 改掉。
+帳號預設是 `admin`，可用環境變數 `ADMIN_USERNAME` 改掉。這個值可以是中文，例如 `南恩`。登入頁自行註冊的帳號仍只能使用英數、點、底線或減號；中文帳號只給這位由環境變數建立的管理員。
 
-密碼只在建立第一個使用者時決定，來源是環境變數 `INITIAL_ADMIN_PASSWORD`。沒有設定時，伺服器會產生一組隨機密碼，並只在日誌印出一次。請用那組密碼登入，立刻到「設定」變更。重新啟動不會再印出或重設密碼。
+密碼只在建立第一個使用者時決定，來源是環境變數 `INITIAL_ADMIN_PASSWORD`。沒有設定時，伺服器會產生一組隨機密碼，並只在日誌印出一次。請用那組密碼登入，立刻到「設定」變更。重新啟動不會再印出或重設密碼。程式裡沒有寫死的密碼。
 
-刪掉 `data/nanen.db` 會清空所有帳號與客戶，下次啟動會再建立管理員。
+清空資料庫裡的使用者之後，下次啟動會再建立管理員。
 
 ## 夥伴帳號
 
@@ -45,12 +53,16 @@ npm start
 
 | 變數 | 說明 |
 | --- | --- |
-| `DATABASE_PATH` | SQLite 檔案路徑，預設 `data/nanen.db` |
-| `ADMIN_USERNAME` | 第一個管理員帳號，預設 `admin` |
+| `NETLIFY_DB_URL` | Netlify Database 的連線字串。在 Netlify 上部署後會自動注入，不要寫進 Git |
+| `NETLIFY_DATABASE_URL` | 舊版 Netlify DB 擴充功能的變數名稱。只有在沒有 `NETLIFY_DB_URL` 時才會讀它 |
+| `DATABASE_URL` | 一般 Postgres 連線字串。前兩個都沒設定時使用，例如 Neon 免費方案 |
+| `ADMIN_USERNAME` | 第一個管理員帳號，預設 `admin`。可以是 `南恩` 這類非英數名稱 |
 | `INITIAL_ADMIN_PASSWORD` | 第一個管理員的密碼。未設定時自動產生，並只寫進伺服器日誌一次 |
 | `ALLOW_SIGNUP` | 設為 `false` 就關閉自行註冊 |
-| `COOKIE_SECURE` | `true` 時 cookie 只走 HTTPS。放在反向代理後面且有 `x-forwarded-proto: https` 時也會自動開啟 |
+| `COOKIE_SECURE` | `true` 時 cookie 只走 HTTPS。請求帶有 `x-forwarded-proto: https` 時也會自動開啟。Netlify 的 HTTPS 站台會帶這個標頭 |
 | `REMINDER_WEBHOOK_URL` | 選用。客戶頁的「送出外部提醒」會 POST JSON（含續保訊息）到這個網址。沒設定時，站內提醒仍可使用 |
+
+若三個連線字串同時存在，採用順序是 `NETLIFY_DB_URL`、`NETLIFY_DATABASE_URL`、`DATABASE_URL`。
 
 ## 客戶資料
 
@@ -60,22 +72,39 @@ npm start
 
 匯入只會新增，不會覆蓋既有客戶。
 
-## 部署
+## 部署到 Netlify（免費方案）
 
-SQLite 檔案必須放在會保留的磁碟上。無狀態的 serverless（例如沒有持久磁碟的 Vercel）不適合，重新部署或換機器會讓資料消失。
+這個網站用 Git 部署，分支是 `main`。Netlify 的函式沒有持久磁碟，所以資料放在 Postgres，不放在 SQLite 檔案。
 
-用 Docker，並把 `/app/data` 掛成 volume：
+Netlify 會自動套用 OpenNext，支援這個專案的 Next.js 版本。不要另外安裝或在 `netlify.toml` 釘選 `@netlify/plugin-nextjs`，否則會停用自動更新。
 
-```bash
-docker build -t chexian-renewal .
-docker run --rm -p 43123:43123 \
-  -e COOKIE_SECURE=false \
-  -v nanen-data:/app/data \
-  chexian-renewal
-```
+`package.json` 已依賴 `@netlify/database`。Netlify 看到這個套件就會建立 Netlify Database，並注入 `NETLIFY_DB_URL`。`netlify/database/migrations/` 裡的 SQL 會在每次部署發布前自動執行。應用程式第一次收到請求時也會再確認一次結構（`CREATE TABLE IF NOT EXISTS`），所以就算改用 Neon 的 `DATABASE_URL`，也不用手動下 SQL。
 
-第一次啟動請看容器日誌裡的初始密碼。若要自己指定，另外加上 `INITIAL_ADMIN_PASSWORD`，不要把密碼寫進映像檔。
+Netlify Database 屬於 credit 方案。儲存空間目前不另外收費，運算與流量會用方案內的 credits。免費額度通常夠這個內部工具使用。若帳號無法建立資料庫（部署日誌出現 database feature not available），改走下面的 Neon 步驟。
 
-若網站放在 HTTPS 反向代理後面，設 `COOKIE_SECURE=true`，並讓代理轉送 `x-forwarded-proto`。
+### 用 Netlify Database
 
-同一份 `data/nanen.db` 可以給不同瀏覽器與手機使用；每位夥伴登入後看到的是自己的客戶。
+1. 開啟 [Netlify](https://app.netlify.com)，選擇 **Add new project** → **Import an existing project**。
+2. 授權 GitHub，選 `dashin-team/car-insurance-renewal`。
+3. 分支選 `main`。建置指令維持 `npm run build`（`netlify.toml` 已寫好）。Publish directory 留空，交給 Netlify 的 Next.js adapter。Node 版本由 `netlify.toml` 設為 22。
+4. 展開 **Environment variables**，至少新增：
+   - `INITIAL_ADMIN_PASSWORD`：第一個管理員的密碼。不要把這個值提交到 Git。
+   - `ADMIN_USERNAME`：選填。預設 `admin`。若要中文帳號，填 `南恩`。
+   - `ALLOW_SIGNUP`：選填。不開放自行註冊就填 `false`。
+5. 按 **Deploy**。第一次部署會建立資料庫並套用 migration。不要自己填 `NETLIFY_DB_URL`，平台會注入。
+6. 部署完成後打開網址，用上面的帳號密碼登入，立刻到「設定」改掉密碼。
+7. 若沒有設定 `INITIAL_ADMIN_PASSWORD`，到 **Logs** → **Functions** 找只出現一次的「已建立初始管理員」日誌。那個隨機密碼不會再印第二次。
+
+之後只要推上 `main`，Netlify 就會重新部署。資料留在 Netlify Database，不會因為重新部署而消失。
+
+### 改用 Neon 免費方案
+
+帳號無法使用 Netlify Database 時：
+
+1. 到 [Neon](https://neon.tech) 建立免費專案。
+2. 複製 **pooled** connection string（主機名稱通常含 `-pooler`，並帶 `sslmode=require`）。
+3. 在 Netlify 的 **Project configuration** → **Environment variables** 新增 `DATABASE_URL`，值貼上那條連線字串。範圍選 **All** 或至少包含 **Production** 與 **Functions** 能讀到的 runtime。不要同時留下另一組會覆寫它的 `NETLIFY_DB_URL`。
+4. 重新部署。第一次有人打開網站時，程式會建立資料表與初始管理員。也可以在本機對同一個 `DATABASE_URL` 執行 `npm run db:migrate`。
+5. 用 `ADMIN_USERNAME` 與 `INITIAL_ADMIN_PASSWORD` 登入。
+
+同一份資料庫可以給不同瀏覽器與手機使用；每位夥伴登入後看到的是自己的客戶。

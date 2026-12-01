@@ -17,7 +17,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const user = await requireUser();
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const client = getClient(getDb(), user.id, id);
+  const client = await getClient(await getDb(), user.id, id);
   if (!client) notFound();
   const today = taipeiToday();
   const days = daysUntil(client.policyEnd, today);

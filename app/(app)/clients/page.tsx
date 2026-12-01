@@ -28,7 +28,7 @@ export default async function ClientsPage({
   const user = await requireUser();
   const query = one((await searchParams).q).slice(0, 80);
   const today = taipeiToday();
-  const clients = listClients(getDb(), user.id)
+  const clients = (await listClients(await getDb(), user.id))
     .filter((client) => clientMatches(client, query))
     .sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
   const exportHref = query

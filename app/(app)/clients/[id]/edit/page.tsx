@@ -11,7 +11,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
   const user = await requireUser();
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const client = getClient(getDb(), user.id, id);
+  const client = await getClient(await getDb(), user.id, id);
   if (!client) notFound();
 
   return (

@@ -12,7 +12,9 @@ export async function GET(request: Request) {
     return new Response("未登入", { status: 401 });
   }
   const query = new URL(request.url).searchParams.get("q") ?? "";
-  const clients = listClients(getDb(), user.id).filter((client) => clientMatches(client, query));
+  const clients = (await listClients(await getDb(), user.id)).filter((client) =>
+    clientMatches(client, query),
+  );
   const filename = `車險客戶-${taipeiToday()}.csv`;
   return new Response(clientsToCsv(clients), {
     headers: {

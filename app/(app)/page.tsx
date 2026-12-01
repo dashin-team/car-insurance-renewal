@@ -30,7 +30,7 @@ export default async function DashboardPage({
   const today = taipeiToday();
   const month = /^\d{4}-\d{2}$/.test(one(params.month)) ? one(params.month) : "";
   const bucket = asBucket(one(params.bucket));
-  const clients = listClients(getDb(), user.id);
+  const clients = await listClients(await getDb(), user.id);
   const summary = policiesFor(clients, today, month || undefined);
   const visible = bucket ? summary.items.filter((item) => item.bucket === bucket) : summary.items;
   const urgent = summary.counts.expired + summary.counts.d30;

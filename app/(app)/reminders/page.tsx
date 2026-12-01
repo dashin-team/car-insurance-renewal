@@ -14,7 +14,9 @@ export const metadata = { title: "提醒" };
 export default async function RemindersPage() {
   const user = await requireUser();
   const today = taipeiToday();
-  const items = remindersFor(listClients(getDb(), user.id), readKeys(getDb(), user.id), today);
+  const db = await getDb();
+  const [clients, reads] = await Promise.all([listClients(db, user.id), readKeys(db, user.id)]);
+  const items = remindersFor(clients, reads, today);
   const unread = items.filter((item) => !item.read);
 
   return (
