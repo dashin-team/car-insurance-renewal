@@ -8,6 +8,7 @@ import { formatLongDate, formatMonthLabel, formatSlashDate, greeting, taipeiToda
 import { getDb } from "@/lib/db";
 import { renewalMessage } from "@/lib/messages";
 import { requireUser } from "@/lib/auth";
+import { SiteLogo } from "@/components/site-logo";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "續保總覽" };
@@ -50,7 +51,7 @@ export default async function DashboardPage({
   return (
     <div className="grid gap-5">
       <section className="rounded-2xl bg-[#13262f] px-5 py-6 text-[#f6f1e6] sm:px-6">
-        <p className="text-xs tracking-[0.18em] text-[#c4a265]">車險續保通知</p>
+        <SiteLogo className="h-12 sm:h-14" />
         <h1 className="mt-2 text-2xl font-semibold">
           {greeting()}，{user.displayName}
         </h1>
