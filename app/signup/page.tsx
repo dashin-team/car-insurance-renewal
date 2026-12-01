@@ -21,7 +21,7 @@ export default async function SignupPage() {
           </Link>
         }
       >
-        <p className="text-sm leading-6">管理員可在「夥伴帳號」新增夥伴，並設定初始密碼。</p>
+        <p className="text-sm leading-6">管理員可在「人員管理」新增人員，並設定初始密碼與是否可以登入。</p>
       </AuthFrame>
     );
   }

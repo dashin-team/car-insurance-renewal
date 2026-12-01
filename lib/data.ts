@@ -1,4 +1,5 @@
 import type { ReminderLevel, Role } from "@/lib/constants";
+import { isJobRank, type JobRank } from "@/lib/org";
 import { bucketOf, daysUntil, monthKey, reminderLevel } from "@/lib/dates";
 import type { Db, SqlRow } from "@/lib/db";
 import { normalizePlate } from "@/lib/validators";
@@ -6,8 +7,10 @@ import type {
   AccountRow,
   ClientInput,
   ClientRecord,
+  LoginEvent,
   PolicyItem,
   ReminderItem,
+  TeamMemberStatus,
 } from "@/lib/types";
 
 type Row = SqlRow;
@@ -32,10 +35,35 @@ function integer(row: Row, key: string): number {
   return Number(value ?? 0);
 }
 
+function timestamp(row: Row, key: string): string | null {
+  const value = row[key];
+  if (value === null || value === undefined || value === "") return null;
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
+}
+
 function nullableInteger(row: Row, key: string): number | null {
   const value = row[key];
   if (value === null || value === undefined) return null;
   return integer(row, key);
+}
+
+function jobRankOf(row: Row): JobRank | null {
+  const value = text(row, "job_rank");
+  return isJobRank(value) ? value : null;
+}
+
+function districtOf(row: Row): string | null {
+  const value = text(row, "district");
+  return value || null;
+}
+
+export function isLoginEnabled(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value === "string") return value === "t" || value === "true" || value === "1";
+  return false;
 }
 
 function mapClient(row: Row): ClientRecord {
@@ -62,7 +90,7 @@ const CLIENT_COLUMNS = `id, user_id, name, contact, plate, car_model, insurer, p
 
 export async function findUserByUsername(db: Db, username: string) {
   const result = await db.query(
-    `SELECT id, username, password_hash, display_name, role, message_template
+    `SELECT id, username, password_hash, display_name, role, message_template, can_login, job_rank, district
      FROM users WHERE lower(username) = lower($1)`,
     [username.trim()],
   );
@@ -75,12 +103,15 @@ export async function findUserByUsername(db: Db, username: string) {
     displayName: text(row, "display_name"),
     role: text(row, "role") as Role,
     messageTemplate: text(row, "message_template"),
+    canLogin: isLoginEnabled(row.can_login),
+    jobRank: jobRankOf(row),
+    district: districtOf(row),
   };
 }
 
 export async function findUserById(db: Db, id: number) {
   const result = await db.query(
-    `SELECT id, username, display_name, role, message_template
+    `SELECT id, username, display_name, role, message_template, can_login, job_rank, district
      FROM users WHERE id = $1`,
     [id],
   );
@@ -92,6 +123,9 @@ export async function findUserById(db: Db, id: number) {
     displayName: text(row, "display_name"),
     role: text(row, "role") as Role,
     messageTemplate: text(row, "message_template"),
+    canLogin: isLoginEnabled(row.can_login),
+    jobRank: jobRankOf(row),
+    district: districtOf(row),
   };
 }
 
@@ -103,11 +137,17 @@ export async function insertUser(
     displayName: string;
     role: Role;
     messageTemplate: string;
+    canLogin?: boolean;
+    jobRank?: JobRank | null;
+    district?: string | null;
+    orgCustomized?: boolean;
   },
 ): Promise<number> {
   const result = await db.query<{ id: number | string }>(
-    `INSERT INTO users (username, password_hash, display_name, role, message_template, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO users (
+      username, password_hash, display_name, role, message_template, can_login,
+      job_rank, district, org_customized, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      RETURNING id`,
     [
       input.username,
@@ -115,6 +155,10 @@ export async function insertUser(
       input.displayName,
       input.role,
       input.messageTemplate,
+      input.canLogin !== false,
+      input.jobRank ?? null,
+      input.district ?? null,
+      input.orgCustomized === true,
       new Date().toISOString(),
     ],
   );
@@ -141,6 +185,78 @@ export async function updateRole(db: Db, userId: number, role: Role) {
   await db.query("UPDATE users SET role = $1 WHERE id = $2", [role, userId]);
 }
 
+export async function updateOrg(
+  db: Db,
+  userId: number,
+  jobRank: JobRank | null,
+  district: string | null,
+) {
+  await db.query(
+    "UPDATE users SET job_rank = $2, district = $3, org_customized = true WHERE id = $1",
+    [userId, jobRank, district],
+  );
+}
+
+export async function listDistrictMembers(
+  db: Db,
+  district: string,
+  exceptUserId: number,
+): Promise<TeamMemberStatus[]> {
+  const result = await db.query(
+    `SELECT u.id, u.username, u.display_name, u.job_rank, u.district, u.last_login_at,
+            (SELECT COUNT(*)::int FROM clients c WHERE c.user_id = u.id) AS client_count
+     FROM users u
+     WHERE u.district = $1 AND u.id <> $2
+     ORDER BY u.display_name, u.username`,
+    [district, exceptUserId],
+  );
+  return result.rows.map((row) => ({
+    id: integer(row, "id"),
+    username: text(row, "username"),
+    displayName: text(row, "display_name"),
+    jobRank: jobRankOf(row),
+    district: districtOf(row),
+    clientCount: integer(row, "client_count"),
+    lastLoginAt: timestamp(row, "last_login_at"),
+  }));
+}
+
+export async function updateCanLogin(db: Db, userId: number, canLogin: boolean) {
+  await db.query("UPDATE users SET can_login = $1 WHERE id = $2", [canLogin, userId]);
+}
+
+export async function recordLogin(db: Db, userId: number, username: string, at = new Date()) {
+  await db.query("UPDATE users SET last_login_at = $2 WHERE id = $1", [userId, at.toISOString()]);
+  await db.query(
+    "INSERT INTO login_events (user_id, username, logged_in_at) VALUES ($1, $2, $3)",
+    [userId, username, at.toISOString()],
+  );
+}
+
+export async function listLoginEvents(db: Db, limit = 200): Promise<LoginEvent[]> {
+  const result = await db.query(
+    `SELECT e.id, e.username, e.logged_in_at, u.display_name
+     FROM login_events e
+     LEFT JOIN users u ON u.id = e.user_id
+     ORDER BY e.logged_in_at DESC, e.id DESC
+     LIMIT $1`,
+    [limit],
+  );
+  return result.rows.map((row) => ({
+    id: integer(row, "id"),
+    username: text(row, "username"),
+    displayName: nullableText(row, "display_name"),
+    loggedInAt: timestamp(row, "logged_in_at") ?? "",
+  }));
+}
+
+export async function countClients(db: Db, userId: number): Promise<number> {
+  const result = await db.query("SELECT COUNT(*)::int AS count FROM clients WHERE user_id = $1", [
+    userId,
+  ]);
+  return integer(result.rows[0] ?? {}, "count");
+}
+
 export async function deleteUser(db: Db, userId: number) {
   await db.query("DELETE FROM users WHERE id = $1", [userId]);
 }
@@ -150,9 +266,17 @@ export async function countAdmins(db: Db): Promise<number> {
   return integer(result.rows[0] ?? {}, "count");
 }
 
+export async function countEnabledAdmins(db: Db): Promise<number> {
+  const result = await db.query(
+    "SELECT COUNT(*)::int AS count FROM users WHERE role = 'admin' AND can_login = true",
+  );
+  return integer(result.rows[0] ?? {}, "count");
+}
+
 export async function listAccounts(db: Db): Promise<AccountRow[]> {
   const result = await db.query(
-    `SELECT u.id, u.username, u.display_name, u.role, u.created_at,
+    `SELECT u.id, u.username, u.display_name, u.role, u.can_login, u.job_rank, u.district,
+            u.created_at, u.last_login_at,
             (SELECT COUNT(*)::int FROM clients c WHERE c.user_id = u.id) AS client_count
      FROM users u
      ORDER BY u.id`,
@@ -162,7 +286,11 @@ export async function listAccounts(db: Db): Promise<AccountRow[]> {
     username: text(row, "username"),
     displayName: text(row, "display_name"),
     role: text(row, "role") as Role,
+    canLogin: isLoginEnabled(row.can_login),
+    jobRank: jobRankOf(row),
+    district: districtOf(row),
     createdAt: text(row, "created_at"),
+    lastLoginAt: timestamp(row, "last_login_at"),
     clientCount: integer(row, "client_count"),
   }));
 }

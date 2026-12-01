@@ -124,6 +124,24 @@ export function formatTaipeiDateTime(iso: string): string {
   }).format(new Date(iso));
 }
 
+/** Asia/Taipei clock time for a login, such as 2026/12/2 00:23. */
+export function formatTaipeiLogin(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Taipei",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  const hour = part("hour") === "24" ? "00" : part("hour");
+  return `${part("year")}/${part("month")}/${part("day")} ${hour}:${part("minute")}`;
+}
+
 export function monthKey(iso: string): string {
   return iso.slice(0, 7);
 }

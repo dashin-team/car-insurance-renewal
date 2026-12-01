@@ -1,4 +1,5 @@
 import type { Bucket, ReminderLevel, Role } from "@/lib/constants";
+import type { JobRank } from "@/lib/org";
 
 export type SessionUser = {
   id: number;
@@ -6,6 +7,8 @@ export type SessionUser = {
   displayName: string;
   role: Role;
   messageTemplate: string;
+  jobRank: JobRank | null;
+  district: string | null;
 };
 
 export type ClientInput = {
@@ -57,6 +60,27 @@ export type AccountRow = {
   username: string;
   displayName: string;
   role: Role;
+  canLogin: boolean;
+  jobRank: JobRank | null;
+  district: string | null;
   createdAt: string;
+  lastLoginAt: string | null;
   clientCount: number;
+};
+
+export type TeamMemberStatus = {
+  id: number;
+  username: string;
+  displayName: string;
+  jobRank: JobRank | null;
+  district: string | null;
+  clientCount: number;
+  lastLoginAt: string | null;
+};
+
+export type LoginEvent = {
+  id: number;
+  username: string;
+  displayName: string | null;
+  loggedInAt: string;
 };
