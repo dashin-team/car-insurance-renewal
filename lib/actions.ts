@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import type { ReminderLevel } from "@/lib/constants";
-import { parseClientCsv } from "@/lib/csv";
 import { accountDeleteBlock, loginFailure, loginToggleBlock } from "@/lib/account-policy";
+import { applyLineRenewal, clientToRow, isCarError, undoLineRenewal } from "@/lib/car-renewals";
 import { isJobRank, parseDistrict, parseJobRank } from "@/lib/org";
 import { partnerByUsername } from "@/lib/partners";
 import {
@@ -18,7 +18,6 @@ import {
   findUserByUsername,
   getClient,
   insertClient,
-  insertClients,
   insertUser,
   listClients,
   markReminderRead,
@@ -26,22 +25,22 @@ import {
   readKeys,
   recordLogin,
   remindersFor,
+  saveIntakeRows,
   updateCanLogin,
   updateClient,
   updateDisplayName,
   updateOrg,
   updatePasswordHash,
   updateRole,
-  updateTemplate,
+  type IntakeSaveRow,
 } from "@/lib/data";
-import { daysUntil, taipeiToday } from "@/lib/dates";
+import { taipeiToday } from "@/lib/dates";
 import { getDb, isUniqueViolation } from "@/lib/db";
-import { renewalMessage } from "@/lib/messages";
 import { DUMMY_PASSWORD_HASH, hashPassword, passwordAccepted } from "@/lib/passwords";
 import { DEFAULT_TEMPLATE } from "@/lib/template";
 import type { FieldErrors, FormState } from "@/lib/types";
 import {
-  clientFromForm,
+  carFromForm,
   validateDisplayName,
   validateManagedPassword,
   validateOwnPassword,
@@ -126,22 +125,119 @@ export async function signup(_prev: FormState, formData: FormData): Promise<Form
   redirect("/");
 }
 
-export async function saveClient(_prev: FormState, formData: FormData): Promise<FormState> {
+export async function saveCar(formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = clientFromForm(formData);
-  if (!parsed.ok) return { fieldErrors: parsed.fieldErrors };
   const rawId = String(formData.get("id") ?? "");
   const db = await getDb();
   if (!rawId) {
-    const id = await insertClient(db, user.id, parsed.value);
+    const parsed = carFromForm(formData, null);
+    if (!parsed.ok) return { error: parsed.error };
+    await insertClient(db, user.id, parsed.value);
     revalidateClients();
-    redirect(`/clients/${id}`);
+    return { ok: "已儲存" };
   }
   const id = Number(rawId);
+  if (!Number.isInteger(id)) return { error: "找不到這筆客戶，或你沒有權限修改。" };
+  const existing = await getClient(db, user.id, id);
+  if (!existing) return { error: "找不到這筆客戶，或你沒有權限修改。" };
+  const parsed = carFromForm(formData, clientToRow(existing));
+  if (!parsed.ok) return { error: parsed.error };
   const saved = await updateClient(db, user.id, id, parsed.value);
   if (!saved) return { error: "找不到這筆客戶，或你沒有權限修改。" };
   revalidateClients();
-  redirect(`/clients/${id}`);
+  return { ok: "已儲存" };
+}
+
+export async function renewLine(formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = Number(formData.get("id"));
+  const kind = String(formData.get("kind") ?? "");
+  const years = Number(formData.get("years"));
+  if (!Number.isInteger(id)) return { error: "找不到這筆客戶" };
+  const db = await getDb();
+  const existing = await getClient(db, user.id, id);
+  if (!existing) return { error: "找不到這筆客戶，或你沒有權限修改。" };
+  const next = applyLineRenewal(clientToRow(existing), kind, years);
+  if (isCarError(next)) return { error: next.error };
+  const parsed = carFromForm(renewalForm(next), clientToRow(existing));
+  if (!parsed.ok) return { error: parsed.error };
+  const saved = await updateClient(db, user.id, id, {
+    ...parsed.value,
+    ctRenewedAt: next.ct_renewed_at,
+    ctPrevDate: next.ct_prev_date,
+    voRenewedAt: next.vo_renewed_at,
+    voPrevDate: next.vo_prev_date,
+  });
+  if (!saved) return { error: "找不到這筆客戶，或你沒有權限修改。" };
+  revalidateClients();
+  return { ok: kind === "ct" ? `強制險已續保 ${years} 年` : "任意險已續保 1 年" };
+}
+
+export async function undoRenew(formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = Number(formData.get("id"));
+  const kind = String(formData.get("kind") ?? "");
+  if (!Number.isInteger(id)) return { error: "找不到這筆客戶" };
+  const db = await getDb();
+  const existing = await getClient(db, user.id, id);
+  if (!existing) return { error: "找不到這筆客戶，或你沒有權限修改。" };
+  const next = undoLineRenewal(clientToRow(existing), kind);
+  if (isCarError(next)) return { error: next.error };
+  const parsed = carFromForm(renewalForm(next), clientToRow(existing));
+  if (!parsed.ok) return { error: parsed.error };
+  const saved = await updateClient(db, user.id, id, {
+    ...parsed.value,
+    ctRenewedAt: next.ct_renewed_at,
+    ctPrevDate: next.ct_prev_date,
+    voRenewedAt: next.vo_renewed_at,
+    voPrevDate: next.vo_prev_date,
+  });
+  if (!saved) return { error: "找不到這筆客戶，或你沒有權限修改。" };
+  revalidateClients();
+  return { ok: kind === "ct" ? "已取消強制險續保" : "已取消任意險續保" };
+}
+
+function renewalForm(row: { name: string; plate: string; car_type: string | null; ct_date: string | null; vo_date: string | null; note: string | null }) {
+  const form = new FormData();
+  form.set("name", row.name);
+  form.set("plate", row.plate);
+  form.set("car_type", row.car_type || "");
+  form.set("ct_date", row.ct_date || "");
+  form.set("vo_date", row.vo_date || "");
+  form.set("note", row.note || "");
+  return form;
+}
+
+export async function saveReviewedCars(formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const raw = String(formData.get("rows") ?? "");
+  if (raw.length > 1_000_000) return { error: "資料太大" };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { error: "資料格式不正確" };
+  }
+  if (!Array.isArray(parsed)) return { error: "資料格式不正確" };
+  const rows: IntakeSaveRow[] = parsed.map((item) => {
+    const row = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
+    return {
+      name: String(row.name ?? ""),
+      plate: String(row.plate ?? ""),
+      car_type: String(row.car_type ?? ""),
+      ct_date: String(row.ct_date ?? ""),
+      vo_date: String(row.vo_date ?? ""),
+    };
+  });
+  try {
+    const result = await saveIntakeRows(await getDb(), user.id, rows);
+    if ("error" in result) return { error: result.error };
+    revalidateClients();
+    return { ok: `已儲存 ${result.created} 筆，更新 ${result.updated} 筆` };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: error instanceof Error ? error.message : "沒有儲存" };
+  }
 }
 
 export async function removeClient(formData: FormData) {
@@ -149,33 +245,7 @@ export async function removeClient(formData: FormData) {
   const id = Number(formData.get("id"));
   await deleteClient(await getDb(), user.id, id);
   revalidateClients();
-  redirect("/clients");
-}
-
-export async function importClients(_prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUser();
-  const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) return { error: "請選擇 CSV 檔。" };
-  if (file.size > 1_000_000) return { error: "檔案請小於 1 MB。" };
-  const parsed = parseClientCsv(await file.text());
-  if (parsed.rows.length > 2000) return { error: "一次最多匯入 2000 筆。" };
-  const imported = await insertClients(await getDb(), user.id, parsed.rows);
-  revalidateClients();
-  const skipped = parsed.errors.slice(0, 20);
-  const hidden = parsed.errors.length - skipped.length;
-  if (hidden > 0) {
-    skipped.push({ line: 0, message: `另外還有 ${hidden} 列沒有匯入。` });
-  }
-  if (imported === 0) {
-    return { error: "沒有匯入任何客戶。", skipped };
-  }
-  return {
-    ok: skipped.length
-      ? `已匯入 ${imported} 筆，部分列已略過。`
-      : `已匯入 ${imported} 筆。`,
-    imported,
-    skipped,
-  };
+  redirect("/clients?deleted=1");
 }
 
 export async function markRead(formData: FormData) {
@@ -199,47 +269,6 @@ export async function markAllRead() {
     .map((item) => ({ clientId: item.client.id, bucket: item.level }));
   await markRemindersRead(db, user.id, pending);
   revalidatePath("/reminders");
-}
-
-export async function sendReminderHook(
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const user = await requireUser();
-  const client = await getClient(await getDb(), user.id, Number(formData.get("clientId")));
-  if (!client) return { error: "找不到這位客戶。" };
-  const url = process.env.REMINDER_WEBHOOK_URL;
-  if (!url) {
-    return {
-      error: "尚未設定外部提醒。站內提醒不受影響。部署時可設定環境變數 REMINDER_WEBHOOK_URL。",
-    };
-  }
-  const today = taipeiToday();
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        event: "renewal_reminder",
-        agent: { username: user.username, displayName: user.displayName },
-        client: {
-          id: client.id,
-          name: client.name,
-          plate: client.plate,
-          policyEnd: client.policyEnd,
-          contact: client.contact,
-          insurer: client.insurer,
-        },
-        daysLeft: daysUntil(client.policyEnd, today),
-        message: renewalMessage(user, client, today),
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) return { error: `外部提醒沒有成功（HTTP ${response.status}）。` };
-  } catch {
-    return { error: "外部提醒連線失敗，站內提醒仍保留。" };
-  }
-  return { ok: "已送出外部提醒。" };
 }
 
 export async function saveProfile(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -272,17 +301,6 @@ export async function savePassword(_prev: FormState, formData: FormData): Promis
   await deleteSessionsForUser(db, user.id);
   await createSession(user.id);
   return { ok: "密碼已更新。其他裝置上的登入已失效。" };
-}
-
-export async function saveTemplate(_prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireUser();
-  const template = String(formData.get("template") ?? "");
-  if (template.trim().length < 1 || template.length > 2000) {
-    return { error: "範本需為 1–2000 字。" };
-  }
-  await updateTemplate(await getDb(), user.id, template);
-  revalidatePath("/", "layout");
-  return { ok: "已儲存續保訊息範本。" };
 }
 
 export async function createAccount(_prev: FormState, formData: FormData): Promise<FormState> {

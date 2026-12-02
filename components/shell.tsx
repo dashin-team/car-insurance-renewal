@@ -45,6 +45,7 @@ export function AppShell({
     ...NAV.slice(0, 3),
     ...(supervisor ? [teamItem] : []),
     NAV[3],
+    ...(user.role === "admin" ? [{ href: "/admin/users", label: "人員管理", icon: Shield }] : []),
   ];
 
   return (
@@ -114,7 +115,11 @@ export function AppShell({
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           aria-label="主要"
         >
-          <ul className={mobileItems.length > 4 ? "grid grid-cols-5" : "grid grid-cols-4"}>
+          <ul
+            className={
+              mobileItems.length > 5 ? "grid grid-cols-6" : mobileItems.length > 4 ? "grid grid-cols-5" : "grid grid-cols-4"
+            }
+          >
             {mobileItems.map((item) => {
               const current = isCurrent(pathname, item.href);
               const Icon = item.icon;

@@ -1,0 +1,17 @@
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS car_type text NOT NULL DEFAULT '';
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_date text;
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_date text;
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_renewed_at text;
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_prev_date text;
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_renewed_at text;
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_prev_date text;
+
+ALTER TABLE clients ALTER COLUMN policy_end DROP NOT NULL;

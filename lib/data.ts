@@ -1,14 +1,22 @@
 import type { ReminderLevel, Role } from "@/lib/constants";
-import { isJobRank, type JobRank } from "@/lib/org";
-import { bucketOf, daysUntil, monthKey, reminderLevel } from "@/lib/dates";
+import { normalizePlate, scrubCarText } from "@/lib/car-intake";
+import {
+  carWriteFields,
+  clientToRow,
+  daysUntil,
+  isCarError,
+  legacyPolicyEnd,
+  policyLines,
+  type CarRow,
+} from "@/lib/car-renewals";
+import { reminderLevel } from "@/lib/dates";
 import type { Db, SqlRow } from "@/lib/db";
-import { normalizePlate } from "@/lib/validators";
+import { isJobRank, type JobRank } from "@/lib/org";
 import type {
   AccountRow,
   ClientInput,
   ClientRecord,
   LoginEvent,
-  PolicyItem,
   ReminderItem,
   TeamMemberStatus,
 } from "@/lib/types";
@@ -35,18 +43,18 @@ function integer(row: Row, key: string): number {
   return Number(value ?? 0);
 }
 
+function isoOrNull(value: string | null): string | null {
+  if (!value) return null;
+  const iso = value.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : null;
+}
+
 function timestamp(row: Row, key: string): string | null {
   const value = row[key];
   if (value === null || value === undefined || value === "") return null;
   const date = value instanceof Date ? value : new Date(String(value));
   if (Number.isNaN(date.getTime())) return null;
   return date.toISOString();
-}
-
-function nullableInteger(row: Row, key: string): number | null {
-  const value = row[key];
-  if (value === null || value === undefined) return null;
-  return integer(row, key);
 }
 
 function jobRankOf(row: Row): JobRank | null {
@@ -67,26 +75,34 @@ export function isLoginEnabled(value: unknown): boolean {
 }
 
 function mapClient(row: Row): ClientRecord {
+  const ctDate = isoOrNull(nullableText(row, "ct_date"));
+  const voDate = isoOrNull(nullableText(row, "vo_date"));
+  const legacy = legacyPolicyEnd({
+    ct_date: ctDate,
+    vo_date: voDate,
+    policy_end: nullableText(row, "policy_end"),
+  });
   return {
     id: integer(row, "id"),
     userId: integer(row, "user_id"),
     name: text(row, "name"),
-    contact: text(row, "contact"),
     plate: text(row, "plate"),
-    carModel: text(row, "car_model"),
-    insurer: text(row, "insurer"),
-    policyNumber: text(row, "policy_number"),
-    policyStart: nullableText(row, "policy_start"),
-    policyEnd: text(row, "policy_end"),
-    coverageNotes: text(row, "coverage_notes"),
-    premium: nullableInteger(row, "premium"),
+    carType: text(row, "car_type"),
+    ctDate,
+    voDate,
+    note: text(row, "note"),
+    ctRenewedAt: nullableText(row, "ct_renewed_at"),
+    ctPrevDate: isoOrNull(nullableText(row, "ct_prev_date")),
+    voRenewedAt: nullableText(row, "vo_renewed_at"),
+    voPrevDate: isoOrNull(nullableText(row, "vo_prev_date")),
+    legacyPolicyEnd: legacy || null,
     createdAt: text(row, "created_at"),
     updatedAt: text(row, "updated_at"),
   };
 }
 
-const CLIENT_COLUMNS = `id, user_id, name, contact, plate, car_model, insurer, policy_number,
-  policy_start, policy_end, coverage_notes, premium, created_at, updated_at`;
+const CLIENT_COLUMNS = `id, user_id, name, plate, car_type, ct_date, vo_date, note,
+  ct_renewed_at, ct_prev_date, vo_renewed_at, vo_prev_date, policy_end, created_at, updated_at`;
 
 export async function findUserByUsername(db: Db, username: string) {
   const result = await db.query(
@@ -316,33 +332,63 @@ export async function getClient(
   return row ? mapClient(row) : null;
 }
 
-function clientValues(input: ClientInput, userId: number, now: string) {
+function storedCar(input: ClientInput, now: string) {
   return [
-    userId,
     input.name,
-    input.contact,
     input.plate,
-    input.carModel,
-    input.insurer,
-    input.policyNumber,
-    input.policyStart,
-    input.policyEnd,
-    input.coverageNotes,
-    input.premium,
-    now,
+    input.carType,
+    input.ctDate,
+    input.voDate,
+    input.note,
+    input.ctRenewedAt,
+    input.ctPrevDate,
+    input.voRenewedAt,
+    input.voPrevDate,
     now,
   ];
+}
+
+export function inputFromWrite(
+  fields: {
+    name: string;
+    plate: string;
+    car_type: string | null;
+    ct_date: string | null;
+    vo_date: string | null;
+    note: string | null;
+  } & Partial<Pick<CarRow, "ct_renewed_at" | "ct_prev_date" | "vo_renewed_at" | "vo_prev_date">>,
+  existing: CarRow | null,
+): ClientInput {
+  return {
+    name: fields.name,
+    plate: fields.plate,
+    carType: fields.car_type || "",
+    ctDate: fields.ct_date,
+    voDate: fields.vo_date,
+    note: fields.note || "",
+    ctRenewedAt: "ct_renewed_at" in fields ? fields.ct_renewed_at ?? null : existing?.ct_renewed_at ?? null,
+    ctPrevDate: "ct_prev_date" in fields ? fields.ct_prev_date ?? null : existing?.ct_prev_date ?? null,
+    voRenewedAt: "vo_renewed_at" in fields ? fields.vo_renewed_at ?? null : existing?.vo_renewed_at ?? null,
+    voPrevDate: "vo_prev_date" in fields ? fields.vo_prev_date ?? null : existing?.vo_prev_date ?? null,
+  };
 }
 
 export async function insertClient(db: Db, userId: number, input: ClientInput): Promise<number> {
   const now = new Date().toISOString();
   const result = await db.query<{ id: number | string }>(
     `INSERT INTO clients (
-      user_id, name, contact, plate, car_model, insurer, policy_number,
-      policy_start, policy_end, coverage_notes, premium, created_at, updated_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      user_id, name, plate, car_type, ct_date, vo_date, note,
+      ct_renewed_at, ct_prev_date, vo_renewed_at, vo_prev_date,
+      contact, car_model, insurer, policy_number, policy_start, policy_end, coverage_notes, premium,
+      created_at, updated_at
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6, $7,
+      $8, $9, $10, $11,
+      '', '', '', '', NULL, NULL, '', NULL,
+      $12, $12
+    )
     RETURNING id`,
-    clientValues(input, userId, now),
+    [userId, ...storedCar(input, now)],
   );
   return Number(result.rows[0]?.id);
 }
@@ -356,24 +402,11 @@ export async function updateClient(
   const now = new Date().toISOString();
   const result = await db.query(
     `UPDATE clients SET
-      name = $1, contact = $2, plate = $3, car_model = $4, insurer = $5, policy_number = $6,
-      policy_start = $7, policy_end = $8, coverage_notes = $9, premium = $10, updated_at = $11
+      name = $1, plate = $2, car_type = $3, ct_date = $4, vo_date = $5, note = $6,
+      ct_renewed_at = $7, ct_prev_date = $8, vo_renewed_at = $9, vo_prev_date = $10,
+      updated_at = $11
      WHERE id = $12 AND user_id = $13`,
-    [
-      input.name,
-      input.contact,
-      input.plate,
-      input.carModel,
-      input.insurer,
-      input.policyNumber,
-      input.policyStart,
-      input.policyEnd,
-      input.coverageNotes,
-      input.premium,
-      now,
-      clientId,
-      userId,
-    ],
+    [...storedCar(input, now), clientId, userId],
   );
   return result.rowCount > 0;
 }
@@ -386,58 +419,108 @@ export async function deleteClient(db: Db, userId: number, clientId: number): Pr
   return result.rowCount > 0;
 }
 
-export async function insertClients(db: Db, userId: number, rows: ClientInput[]): Promise<number> {
-  if (rows.length === 0) return 0;
+export type IntakeSaveRow = {
+  name: string;
+  plate: string;
+  car_type: string;
+  ct_date: string;
+  vo_date: string;
+};
+
+export async function saveIntakeRows(
+  db: Db,
+  userId: number,
+  rows: IntakeSaveRow[],
+): Promise<{ created: number; updated: number } | { error: string }> {
+  if (!Array.isArray(rows) || rows.length === 0) return { error: "沒有可儲存的客戶" };
+  if (rows.length > 2000) return { error: "一次最多儲存 2000 筆。" };
+  const existing = await listClients(db, userId);
+  const prepared: { input: ClientInput; id: number | null }[] = [];
+  const seen = existing.map((client) => ({ id: client.id as number | null, row: clientToRow(client) }));
+  for (const row of rows) {
+    const draft = {
+      name: scrubCarText(row.name),
+      plate: normalizePlate(scrubCarText(row.plate)),
+      car_type: scrubCarText(row.car_type),
+      ct_date: row.ct_date,
+      vo_date: row.vo_date,
+    };
+    const plate = normalizePlate(draft.plate);
+    const found = seen.find((item) => normalizePlate(item.row.plate) === plate);
+    const merged = found
+      ? {
+          name: draft.name,
+          plate: draft.plate,
+          car_type: draft.car_type || found.row.car_type || "",
+          ct_date: draft.ct_date || found.row.ct_date || "",
+          vo_date: draft.vo_date || found.row.vo_date || "",
+          note: found.row.note || "",
+        }
+      : draft;
+    const written = carWriteFields(merged, found?.row ?? null);
+    if (isCarError(written)) return { error: written.error };
+    const input = inputFromWrite(written.fields, found?.row ?? null);
+    if (found?.id) {
+      prepared.push({ input, id: found.id });
+      found.row = {
+        ...found.row,
+        name: input.name,
+        plate: input.plate,
+        car_type: input.carType || null,
+        ct_date: input.ctDate,
+        vo_date: input.voDate,
+        note: input.note || null,
+        ct_renewed_at: input.ctRenewedAt,
+        ct_prev_date: input.ctPrevDate,
+        vo_renewed_at: input.voRenewedAt,
+        vo_prev_date: input.voPrevDate,
+      };
+    } else if (found) {
+      const pending = prepared.find((item) => item.id == null && normalizePlate(item.input.plate) === plate);
+      if (pending) pending.input = input;
+      found.row = {
+        ...found.row,
+        name: input.name,
+        plate: input.plate,
+        car_type: input.carType || null,
+        ct_date: input.ctDate,
+        vo_date: input.voDate,
+        note: input.note || null,
+      };
+    } else {
+      prepared.push({ input, id: null });
+      seen.push({
+        id: null,
+        row: {
+          name: input.name,
+          plate: input.plate,
+          car_type: input.carType || null,
+          ct_date: input.ctDate,
+          vo_date: input.voDate,
+          note: input.note || null,
+          ct_renewed_at: null,
+          ct_prev_date: null,
+          vo_renewed_at: null,
+          vo_prev_date: null,
+        },
+      });
+    }
+  }
+  let created = 0;
+  let updated = 0;
   await db.transaction(async (tx) => {
-    for (const row of rows) {
-      const now = new Date().toISOString();
-      await tx.query(
-        `INSERT INTO clients (
-          user_id, name, contact, plate, car_model, insurer, policy_number,
-          policy_start, policy_end, coverage_notes, premium, created_at, updated_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-        clientValues(row, userId, now),
-      );
+    for (const item of prepared) {
+      if (item.id != null) {
+        const saved = await updateClient(tx, userId, item.id, item.input);
+        if (!saved) throw new Error("找不到這筆客戶，或你沒有權限修改。");
+        updated += 1;
+      } else {
+        await insertClient(tx, userId, item.input);
+        created += 1;
+      }
     }
   });
-  return rows.length;
-}
-
-export function clientMatches(client: ClientRecord, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const haystack = [
-    client.name,
-    client.contact,
-    client.plate,
-    client.carModel,
-    client.insurer,
-    client.policyNumber,
-    client.coverageNotes,
-  ]
-    .join("\n")
-    .toLowerCase();
-  if (haystack.includes(q)) return true;
-  const plateQuery = normalizePlate(query).toLowerCase();
-  return plateQuery.length > 0 && normalizePlate(client.plate).toLowerCase().includes(plateQuery);
-}
-
-export function policiesFor(
-  clients: ClientRecord[],
-  today: string,
-  month?: string,
-): { items: PolicyItem[]; counts: Record<PolicyItem["bucket"], number> } {
-  const counts = { expired: 0, d30: 0, d60: 0, d90: 0, later: 0 };
-  const items = clients
-    .filter((client) => !month || monthKey(client.policyEnd) === month)
-    .map((client) => {
-      const days = daysUntil(client.policyEnd, today);
-      const bucket = bucketOf(days);
-      counts[bucket] += 1;
-      return { client, days, bucket };
-    })
-    .sort((a, b) => a.days - b.days || a.client.name.localeCompare(b.client.name, "zh-Hant"));
-  return { items, counts };
+  return { created, updated };
 }
 
 export async function readKeys(db: Db, userId: number): Promise<Set<string>> {
@@ -454,13 +537,32 @@ export function remindersFor(
 ): ReminderItem[] {
   return clients
     .map((client) => {
-      const days = daysUntil(client.policyEnd, today);
+      const row = clientToRow(client);
+      const lines = policyLines(row, today).filter((line) => line.iso && !line.renewed && line.days != null);
+      let label = "";
+      let iso = "";
+      let days: number | null = null;
+      if (lines.length) {
+        const soonest = lines.reduce((left, right) => ((left.days as number) <= (right.days as number) ? left : right));
+        label = soonest.label;
+        iso = soonest.iso;
+        days = soonest.days;
+      } else if (client.legacyPolicyEnd) {
+        const legacyDays = daysUntil(client.legacyPolicyEnd, today);
+        if (legacyDays == null) return null;
+        label = "原到期日";
+        iso = client.legacyPolicyEnd;
+        days = legacyDays;
+      }
+      if (days == null) return null;
       const level = reminderLevel(days);
       if (!level) return null;
       return {
         client,
         days,
         level,
+        label,
+        iso,
         read: reads.has(`${client.id}:${level}`),
       };
     })
@@ -503,8 +605,3 @@ export async function markRemindersRead(
   });
 }
 
-export function monthOptions(clients: ClientRecord[], today: string): string[] {
-  const months = new Set<string>([monthKey(today)]);
-  for (const client of clients) months.add(monthKey(client.policyEnd));
-  return [...months].sort();
-}

@@ -58,6 +58,20 @@ export const MIGRATIONS: Migration[] = [
     ],
   },
   {
+    id: "20261201170000_car_lines",
+    statements: [
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS car_type text NOT NULL DEFAULT ''`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_date text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_date text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT ''`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_renewed_at text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_prev_date text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_renewed_at text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_prev_date text`,
+      `ALTER TABLE clients ALTER COLUMN policy_end DROP NOT NULL`,
+    ],
+  },
+  {
     id: "20261201183000_user_can_login",
     statements: [
       `ALTER TABLE users ADD COLUMN IF NOT EXISTS can_login boolean NOT NULL DEFAULT true`,

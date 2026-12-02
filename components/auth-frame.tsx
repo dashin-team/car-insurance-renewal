@@ -24,8 +24,6 @@ export function AuthFrame({
         </div>
         <ul className="max-w-md space-y-3 text-sm text-[#f6f1e6]/85">
           <li className="border-t border-white/15 pt-3">車牌、保期、強制險與任意險備註放在同一本客戶簿。</li>
-          <li className="border-t border-white/15 pt-3">一鍵複製可編輯的 LINE 續保訊息。</li>
-          <li className="border-t border-white/15 pt-3">CSV 匯入既有名單，資料存在伺服器上的資料庫。</li>
         </ul>
       </section>
       <section className="flex flex-col bg-[#f3efe6] px-5 py-8 sm:px-8">

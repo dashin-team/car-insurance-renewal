@@ -239,15 +239,15 @@ test("org defaults fill empty rows, keep admin edits, and 轄下 stays inside on
 
     const client: ClientInput = {
       name: "不該出現在轄下",
-      contact: "",
       plate: "ABC-1234",
-      carModel: "",
-      insurer: "",
-      policyNumber: "",
-      policyStart: null,
-      policyEnd: "2026-12-31",
-      coverageNotes: "隱藏內容",
-      premium: null,
+      carType: "",
+      ctDate: "2026-12-31",
+      voDate: null,
+      note: "隱藏內容",
+      ctRenewedAt: null,
+      ctPrevDate: null,
+      voRenewedAt: null,
+      voPrevDate: null,
     };
     await insertClient(db, enteredId, client);
     await insertClient(db, otherId, client);

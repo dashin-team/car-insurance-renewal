@@ -1,13 +1,12 @@
 import Link from "next/link";
-import { CopyButton } from "@/components/copy-button";
 import { SubmitButton } from "@/components/submit-button";
 import { markAllRead, markRead } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
+import { dayPhrase, renewalStatus, slashDate } from "@/lib/car-renewals";
 import { REMINDER_META } from "@/lib/constants";
 import { listClients, readKeys, remindersFor } from "@/lib/data";
-import { formatLongDate, taipeiToday } from "@/lib/dates";
+import { taipeiToday } from "@/lib/dates";
 import { getDb } from "@/lib/db";
-import { renewalMessage } from "@/lib/messages";
 
 export const metadata = { title: "提醒" };
 
@@ -20,12 +19,12 @@ export default async function RemindersPage() {
   const unread = items.filter((item) => !item.read);
 
   return (
-    <div className="grid gap-5">
+    <div className="car-page grid gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">到期提醒</h1>
-          <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
-            到期前 60、30、7 天，以及已到期的保單會出現在這裡。進入下一個時間點時會再標成未讀。
+          <p className="mt-1 max-w-xl text-sm leading-6 text-[#3E4E6B]">
+            強制險或任意險在 60 天內到期，以及已過期、還沒續保的客戶會出現在這裡。
           </p>
         </div>
         {unread.length > 0 ? (
@@ -43,45 +42,40 @@ export default async function RemindersPage() {
       </p>
 
       {items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed bg-card px-5 py-10 text-center">
-          <p className="font-medium">未來 60 天沒有即將到期的保單</p>
-          <p className="mt-2 text-sm text-muted-foreground">已到期的客戶也會留在這份清單，直到你更新到期日。</p>
-        </div>
+        <div className="car-empty">未來 60 天沒有即將到期的車險，也沒有已過期未續保的客戶。</div>
       ) : (
         <ul className="grid gap-3">
           {items.map((item) => {
             const meta = REMINDER_META[item.level];
+            const status = renewalStatus(item.days);
             return (
               <li
                 key={`${item.client.id}-${item.level}`}
-                className={item.read ? "rounded-2xl border bg-card/70 p-4 opacity-70" : "rounded-2xl border bg-card p-4 shadow-sm"}
+                className={item.read ? "car-card opacity-70" : "car-card"}
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-[#13262f] px-2 py-0.5 text-xs text-[#f6f1e6]">{meta.label}</span>
-                  {item.read ? <span className="text-xs text-muted-foreground">已讀</span> : null}
+                  <span className={`car-pill ${status.key}`}>{status.label}</span>
+                  <span className="text-xs text-[#3E4E6B]">{meta.detail}</span>
+                  {item.read ? <span className="text-xs text-[#3E4E6B]">已讀</span> : null}
                 </div>
                 <h2 className="mt-2 font-semibold">
-                  <Link href={`/clients/${item.client.id}`} className="hover:underline">
+                  <Link href={`/clients?q=${encodeURIComponent(item.client.plate)}`} className="hover:underline">
                     {item.client.name}
                   </Link>
-                  <span className="ml-2 text-sm font-normal tracking-wide text-muted-foreground">{item.client.plate}</span>
+                  <span className="ml-2 text-sm font-normal text-[#3E4E6B]">{item.client.plate}</span>
                 </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {meta.detail} · {formatLongDate(item.client.policyEnd)}
-                  {item.client.insurer ? ` · ${item.client.insurer}` : ""}
+                <p className="mt-1 text-sm text-[#3E4E6B]">
+                  {item.label} · {slashDate(item.iso)} · {dayPhrase(item.days)}
                 </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <CopyButton text={renewalMessage(user, item.client, today)} label="複製訊息" />
-                  {item.read ? null : (
-                    <form action={markRead}>
-                      <input type="hidden" name="clientId" value={item.client.id} />
-                      <input type="hidden" name="bucket" value={item.level} />
-                      <SubmitButton variant="outline" className="h-10 bg-white">
-                        標為已讀
-                      </SubmitButton>
-                    </form>
-                  )}
-                </div>
+                {item.read ? null : (
+                  <form action={markRead} className="mt-3">
+                    <input type="hidden" name="clientId" value={item.client.id} />
+                    <input type="hidden" name="bucket" value={item.level} />
+                    <SubmitButton variant="outline" className="h-10 bg-white">
+                      標為已讀
+                    </SubmitButton>
+                  </form>
+                )}
               </li>
             );
           })}
