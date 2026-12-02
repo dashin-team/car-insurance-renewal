@@ -1,6 +1,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accountDeleteBlock, loginToggleBlock } from "@/lib/account-policy";
+import { existsSync, readFileSync } from "node:fs";
+import { accountDeleteBlock, loginFailure, loginToggleBlock } from "@/lib/account-policy";
+
+test("an unknown username is rejected and is not created by logging in", () => {
+  assert.equal(
+    loginFailure({
+      found: false,
+      typed: "not-a-partner",
+      storedHash: "absent",
+      canLogin: false,
+      initialPassword: "not-a-partner",
+    }),
+    "帳號或密碼不正確。",
+  );
+  assert.equal(existsSync("app/signup/page.tsx"), false);
+  const proxy = readFileSync("proxy.ts", "utf8");
+  const actions = readFileSync("lib/actions.ts", "utf8");
+  const db = readFileSync("lib/db.ts", "utf8");
+  assert.equal(proxy.includes("/signup"), false);
+  assert.equal(actions.includes("function signup"), false);
+  assert.equal(actions.includes("signupAllowed"), false);
+  assert.equal(db.includes("seedPartnerAccounts"), false);
+  const login = actions.slice(
+    actions.indexOf("export async function login"),
+    actions.indexOf("export async function logout"),
+  );
+  assert.equal(/insertUser|seedPartner|seedMissing/.test(login), false);
+});
 
 test("delete keeps the last admin and requires confirmation when clients exist", () => {
   assert.equal(

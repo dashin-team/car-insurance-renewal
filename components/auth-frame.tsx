@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { SiteLogo } from "@/components/site-logo";
 
 export function AuthFrame({
@@ -10,7 +9,7 @@ export function AuthFrame({
   title: string;
   subtitle?: string;
   children: React.ReactNode;
-  footer: React.ReactNode;
+  footer?: React.ReactNode;
 }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_0.95fr]">
@@ -26,15 +25,15 @@ export function AuthFrame({
           <li className="border-t border-white/15 pt-3">車牌、保期、強制險與任意險備註放在同一本客戶簿。</li>
         </ul>
       </section>
-      <section className="flex flex-col bg-[#f3efe6] px-5 py-8 sm:px-8">
-        <Link href="/login" className="inline-flex lg:hidden">
-          <SiteLogo className="h-14" />
-        </Link>
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-8">
+      <section className="flex min-h-dvh flex-col bg-[#f3efe6] px-5 py-8 sm:px-8">
+        <div className="mx-auto my-auto w-full max-w-md py-4">
+          <div className="mb-8 flex justify-center lg:hidden">
+            <SiteLogo className="h-auto w-[min(100%,19rem)]" />
+          </div>
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           {subtitle ? <p className="mt-2 text-sm leading-6 text-muted-foreground">{subtitle}</p> : null}
           <div className="mt-6 rounded-2xl border bg-card p-5 shadow-sm">{children}</div>
-          <div className="mt-4 text-sm text-muted-foreground">{footer}</div>
+          {footer ? <div className="mt-4 text-sm text-muted-foreground">{footer}</div> : null}
         </div>
       </section>
     </div>

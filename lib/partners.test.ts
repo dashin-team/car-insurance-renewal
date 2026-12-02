@@ -4,6 +4,7 @@ import test from "node:test";
 import { findUserByUsername, insertClient, insertUser, listDistrictMembers, updateDisplayName, updateOrg } from "@/lib/data";
 import { isSupervisor } from "@/lib/org";
 import { hashPassword, verifyPassword } from "@/lib/passwords";
+import { seedMissingPartners } from "@/lib/partner-seed";
 import { applyOrgDefaults, chartPartnersInDistrict, PARTNER_ACCOUNTS, seedPartnerAccounts } from "@/lib/partners";
 import { openDatabase } from "@/lib/test-db";
 import { DEFAULT_TEMPLATE } from "@/lib/template";
@@ -165,6 +166,15 @@ test("startup seed adds all 44 partners and leaves the admin password alone", as
     if (messages.some((line) => line.includes(secret) || line.includes(adminPassword))) {
       throw new Error("startup log included a password");
     }
+    assert.equal(messages.includes("[車險續保通知] 已建立 44 位夥伴帳號"), false);
+    assert.equal(await findUserByUsername(db, "kiwi8727"), null);
+    const before = await db.query("SELECT COUNT(*)::int AS count FROM users");
+    assert.equal(Number(before.rows[0]?.count), 1);
+    messages.length = 0;
+    assert.equal(await seedMissingPartners(db), 44);
+    if (messages.some((line) => line.includes(secret) || line.includes(adminPassword))) {
+      throw new Error("startup log included a password");
+    }
     assert.equal(messages.includes("[車險續保通知] 已建立 44 位夥伴帳號"), true);
     const admin = await findUserByUsername(db, "南恩");
     assert.equal(admin?.role, "admin");
@@ -182,6 +192,11 @@ test("startup seed adds all 44 partners and leaves the admin password alone", as
     assert.equal(admin?.jobRank, null);
     assert.equal(admin?.district, null);
     assert.equal(verifyPassword(secret, kiwi?.passwordHash ?? ""), true);
+    const kiwiHash = kiwi?.passwordHash;
+    messages.length = 0;
+    assert.equal(await seedMissingPartners(db), 0);
+    assert.deepEqual(messages, []);
+    assert.equal((await findUserByUsername(db, "kiwi8727"))?.passwordHash, kiwiHash);
     const other = await findUserByUsername(db, "superkai3");
     assert.equal(other?.displayName, "蘇榮楷");
     assert.equal(other?.passwordHash === kiwi?.passwordHash, true);
