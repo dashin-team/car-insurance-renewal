@@ -58,20 +58,6 @@ export const MIGRATIONS: Migration[] = [
     ],
   },
   {
-    id: "20261201170000_car_lines",
-    statements: [
-      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS car_type text NOT NULL DEFAULT ''`,
-      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_date text`,
-      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_date text`,
-      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT ''`,
-      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_renewed_at text`,
-      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_prev_date text`,
-      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_renewed_at text`,
-      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_prev_date text`,
-      `ALTER TABLE clients ALTER COLUMN policy_end DROP NOT NULL`,
-    ],
-  },
-  {
     id: "20261201183000_user_can_login",
     statements: [
       `ALTER TABLE users ADD COLUMN IF NOT EXISTS can_login boolean NOT NULL DEFAULT true`,
@@ -97,6 +83,23 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE users ADD COLUMN IF NOT EXISTS district text`,
       `ALTER TABLE users ADD COLUMN IF NOT EXISTS org_customized boolean NOT NULL DEFAULT false`,
       `CREATE INDEX IF NOT EXISTS idx_users_district ON users (district)`,
+    ],
+  },
+  {
+    // Production already applied 20261201200000. Netlify rejects a later file
+    // whose version prefix sorts earlier, so this migration keeps its SQL and
+    // uses a prefix after that applied version.
+    id: "20261202120000_car_lines",
+    statements: [
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS car_type text NOT NULL DEFAULT ''`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_date text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_date text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT ''`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_renewed_at text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS ct_prev_date text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_renewed_at text`,
+      `ALTER TABLE clients ADD COLUMN IF NOT EXISTS vo_prev_date text`,
+      `ALTER TABLE clients ALTER COLUMN policy_end DROP NOT NULL`,
     ],
   },
 ];
