@@ -18,4 +18,39 @@ export function verifyPassword(password: string, stored: string): boolean {
   return timingSafeEqual(actual, expected);
 }
 
+function isAsciiLetter(char: string): boolean {
+  return (char >= "A" && char <= "Z") || (char >= "a" && char <= "z");
+}
+
+/** Same length. ASCII letters may differ in case. Digits and every other character must match. */
+export function samePasswordLetters(typed: string, expected: string): boolean {
+  if (typed.length !== expected.length) return false;
+  for (let i = 0; i < typed.length; i += 1) {
+    const a = typed.charAt(i);
+    const b = expected.charAt(i);
+    if (isAsciiLetter(a) || isAsciiLetter(b)) {
+      if (!isAsciiLetter(a) || !isAsciiLetter(b) || a.toLowerCase() !== b.toLowerCase()) return false;
+      continue;
+    }
+    if (a !== b) return false;
+  }
+  return true;
+}
+
+/**
+ * Accept the typed password when it matches the stored hash.
+ * If that fails and an initial password is configured, also accept a
+ * letter-case variant, but only while the stored hash is still that initial password.
+ */
+export function passwordAccepted(
+  typed: string,
+  storedHash: string,
+  initialPassword: string | undefined,
+): boolean {
+  if (verifyPassword(typed, storedHash)) return true;
+  if (!initialPassword) return false;
+  if (!samePasswordLetters(typed, initialPassword)) return false;
+  return verifyPassword(initialPassword, storedHash);
+}
+
 export const DUMMY_PASSWORD_HASH = hashPassword("not-a-real-password");

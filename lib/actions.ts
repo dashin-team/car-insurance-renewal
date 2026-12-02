@@ -4,8 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import type { ReminderLevel } from "@/lib/constants";
 import { parseClientCsv } from "@/lib/csv";
+import { accountDeleteBlock, loginFailure, loginToggleBlock } from "@/lib/account-policy";
+import { isJobRank, parseDistrict, parseJobRank } from "@/lib/org";
+import { partnerByUsername } from "@/lib/partners";
 import {
   countAdmins,
+  countClients,
+  countEnabledAdmins,
   deleteClient,
   deleteSessionsForUser,
   deleteUser,
@@ -19,9 +24,12 @@ import {
   markReminderRead,
   markRemindersRead,
   readKeys,
+  recordLogin,
   remindersFor,
+  updateCanLogin,
   updateClient,
   updateDisplayName,
+  updateOrg,
   updatePasswordHash,
   updateRole,
   updateTemplate,
@@ -29,12 +37,14 @@ import {
 import { daysUntil, taipeiToday } from "@/lib/dates";
 import { getDb, isUniqueViolation } from "@/lib/db";
 import { renewalMessage } from "@/lib/messages";
-import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from "@/lib/passwords";
+import { DUMMY_PASSWORD_HASH, hashPassword, passwordAccepted } from "@/lib/passwords";
 import { DEFAULT_TEMPLATE } from "@/lib/template";
 import type { FieldErrors, FormState } from "@/lib/types";
 import {
   clientFromForm,
   validateDisplayName,
+  validateManagedPassword,
+  validateOwnPassword,
   validatePassword,
   validateRole,
   validateUsername,
@@ -57,8 +67,15 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   const password = String(formData.get("password") ?? "");
   const db = await getDb();
   const found = await findUserByUsername(db, username);
-  const matches = verifyPassword(password, found?.passwordHash ?? DUMMY_PASSWORD_HASH);
-  if (!found || !matches) return { error: "帳號或密碼不正確。", username };
+  const failure = loginFailure({
+    found: Boolean(found),
+    typed: password,
+    storedHash: found?.passwordHash ?? DUMMY_PASSWORD_HASH,
+    canLogin: found?.canLogin ?? false,
+    initialPassword: process.env.PARTNER_INITIAL_PASSWORD,
+  });
+  if (failure || !found) return { error: failure ?? "帳號或密碼不正確。", username };
+  await recordLogin(db, found.id, found.username);
   await createSession(found.id);
   redirect("/");
 }
@@ -242,10 +259,13 @@ export async function savePassword(_prev: FormState, formData: FormData): Promis
   const confirm = String(formData.get("confirm") ?? "");
   const db = await getDb();
   const found = await findUserByUsername(db, user.username);
-  if (!found || !verifyPassword(current, found.passwordHash)) {
+  const currentOk = found
+    ? passwordAccepted(current, found.passwordHash, process.env.PARTNER_INITIAL_PASSWORD)
+    : false;
+  if (!found || !currentOk) {
     return { fieldErrors: { current: "目前的密碼不正確。" } };
   }
-  const passwordError = validatePassword(next);
+  const passwordError = validateOwnPassword(next, user.role);
   if (passwordError) return { fieldErrors: { next: passwordError } };
   if (next !== confirm) return { fieldErrors: { confirm: "兩次輸入的新密碼不相同。" } };
   await updatePasswordHash(db, user.id, hashPassword(next));
@@ -274,7 +294,8 @@ export async function createAccount(_prev: FormState, formData: FormData): Promi
   const fieldErrors: FieldErrors = {};
   const usernameError = validateUsername(username);
   const nameError = validateDisplayName(displayName);
-  const passwordError = validatePassword(password);
+  const passwordError = validateManagedPassword(password);
+  const canLogin = String(formData.get("canLogin") ?? "") === "yes";
   if (usernameError) fieldErrors.username = usernameError;
   if (nameError) fieldErrors.displayName = nameError;
   if (passwordError) fieldErrors.password = passwordError;
@@ -291,6 +312,9 @@ export async function createAccount(_prev: FormState, formData: FormData): Promi
       displayName: displayName.trim(),
       role,
       messageTemplate: DEFAULT_TEMPLATE,
+      canLogin,
+      jobRank: partnerByUsername(username)?.jobRank ?? null,
+      district: partnerByUsername(username)?.district ?? null,
     });
   } catch (error) {
     unstable_rethrow(error);
@@ -310,7 +334,7 @@ export async function resetAccountPassword(
   await requireAdmin();
   const id = Number(formData.get("id"));
   const password = String(formData.get("password") ?? "");
-  const passwordError = validatePassword(password);
+  const passwordError = validateManagedPassword(password);
   if (passwordError) return { error: passwordError };
   const db = await getDb();
   if (!(await findUserById(db, id))) return { error: "找不到這個帳號。" };
@@ -338,19 +362,76 @@ export async function setAccountRole(formData: FormData) {
   revalidatePath("/admin/users");
 }
 
-export async function removeAccount(formData: FormData) {
+export async function setAccountOrg(formData: FormData) {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  const rankRaw = String(formData.get("jobRank") ?? "");
+  if (rankRaw && !isJobRank(rankRaw)) {
+    redirect("/admin/users?error=" + encodeURIComponent("請選擇 DM、SP、UM 或 CA。"));
+  }
+  const district = parseDistrict(String(formData.get("district") ?? ""));
+  if (!district.ok) {
+    redirect("/admin/users?error=" + encodeURIComponent(district.error));
+  }
+  const db = await getDb();
+  if (!(await findUserById(db, id))) redirect("/admin/users");
+  await updateOrg(db, id, parseJobRank(rankRaw), district.district);
+  revalidatePath("/admin/users");
+  revalidatePath("/team");
+  redirect("/admin/users?notice=" + encodeURIComponent("已更新職級與區。之後不會再用組織表覆蓋這筆設定。"));
+}
+
+export async function setAccountLogin(formData: FormData) {
   const admin = await requireAdmin();
   const id = Number(formData.get("id"));
-  if (id === admin.id) {
-    redirect("/admin/users?error=" + encodeURIComponent("不能刪除正在使用的帳號。"));
-  }
+  const nextCanLogin = String(formData.get("canLogin") ?? "") === "yes";
   const db = await getDb();
   const target = await findUserById(db, id);
   if (!target) redirect("/admin/users");
-  if (target.role === "admin" && (await countAdmins(db)) <= 1) {
-    redirect("/admin/users?error=" + encodeURIComponent("至少要保留一位管理員。"));
+  const blocked = loginToggleBlock({
+    actorId: admin.id,
+    targetId: target.id,
+    targetRole: target.role,
+    targetCanLogin: target.canLogin,
+    nextCanLogin,
+    enabledAdminCount: await countEnabledAdmins(db),
+  });
+  if (blocked) {
+    redirect("/admin/users?error=" + encodeURIComponent(blocked));
+  }
+  await updateCanLogin(db, id, nextCanLogin);
+  if (!nextCanLogin) await deleteSessionsForUser(db, id);
+  revalidatePath("/admin/users");
+  redirect(
+    "/admin/users?notice=" +
+      encodeURIComponent(nextCanLogin ? "已開放登入。" : "已停用登入。對方目前的登入已失效。"),
+  );
+}
+
+export async function removeAccount(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = Number(formData.get("id"));
+  const confirmClients = String(formData.get("confirmClients") ?? "") === "yes";
+  const db = await getDb();
+  const target = await findUserById(db, id);
+  if (!target) redirect("/admin/users");
+  const clientCount = await countClients(db, id);
+  const blocked = accountDeleteBlock({
+    actorId: admin.id,
+    targetId: target.id,
+    targetRole: target.role,
+    adminCount: await countAdmins(db),
+    clientCount,
+    confirmClients,
+  });
+  if (blocked) {
+    redirect("/admin/users?error=" + encodeURIComponent(blocked));
   }
   await deleteUser(db, id);
   revalidatePath("/admin/users");
-  redirect("/admin/users?notice=" + encodeURIComponent("已刪除帳號與該帳號的客戶資料。"));
+  const notice =
+    clientCount > 0
+      ? "已刪除帳號，以及該帳號的客戶資料與登入工作階段。"
+      : "已刪除帳號與登入工作階段。此帳號沒有客戶資料。";
+  redirect("/admin/users?notice=" + encodeURIComponent(notice));
 }

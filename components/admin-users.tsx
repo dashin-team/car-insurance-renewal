@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState } from "react";
-import { createAccount, removeAccount, resetAccountPassword, setAccountRole } from "@/lib/actions";
+import { createAccount, removeAccount, resetAccountPassword, setAccountLogin, setAccountOrg, setAccountRole } from "@/lib/actions";
+import { entryLabel } from "@/lib/org";
 import type { AccountRow, FormState } from "@/lib/types";
-import { formatTaipeiDateTime } from "@/lib/dates";
+import { formatTaipeiDateTime, formatTaipeiLogin } from "@/lib/dates";
 import { roleLabel } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +34,12 @@ export function CreateAccountForm() {
         <Field label="顯示名稱" htmlFor="displayName" error={state.fieldErrors?.displayName}>
           <Input id="displayName" name="displayName" required className={controlClass} />
         </Field>
-        <Field label="初始密碼" htmlFor="password" error={state.fieldErrors?.password} hint="請另外告知對方，並請對方登入後更換。">
+        <Field
+          label="初始密碼"
+          htmlFor="password"
+          error={state.fieldErrors?.password}
+          hint="至少 8 個字元。若與環境變數 PARTNER_INITIAL_PASSWORD 完全相同，可以更短。請另行告知對方。"
+        >
           <Input id="password" name="password" type="password" required className={controlClass} autoComplete="new-password" />
         </Field>
         <Field label="角色" htmlFor="role" error={state.fieldErrors?.role}>
@@ -43,6 +49,10 @@ export function CreateAccountForm() {
           </select>
         </Field>
       </div>
+      <label className="flex items-center gap-2 text-sm" htmlFor="canLogin">
+        <input id="canLogin" name="canLogin" type="checkbox" value="yes" defaultChecked className="size-4" />
+        可以登入
+      </label>
       {state.ok ? <p className="text-sm text-[#0f6e6b]">{state.ok}</p> : null}
       <Button type="submit" className="h-10 w-fit" disabled={pending}>
         {pending ? "建立中…" : "建立帳號"}
@@ -51,7 +61,15 @@ export function CreateAccountForm() {
   );
 }
 
-export function AccountCard({ account, self }: { account: AccountRow; self: boolean }) {
+export function AccountCard({
+  account,
+  self,
+  canDisableLogin,
+}: {
+  account: AccountRow;
+  self: boolean;
+  canDisableLogin: boolean;
+}) {
   const [state, action, pending] = useActionState(resetAccountPassword, initial);
   return (
     <article className="rounded-2xl border bg-card p-4">
@@ -62,9 +80,14 @@ export function AccountCard({ account, self }: { account: AccountRow; self: bool
             {self ? <span className="ml-2 text-xs text-muted-foreground">（你）</span> : null}
           </h3>
           <p className="text-sm text-muted-foreground">
-            {account.username} · {roleLabel(account.role)} · {account.clientCount} 位客戶
+            {account.username} · {roleLabel(account.role)} · {account.jobRank ?? "未設定職級"} ·{" "}
+            {account.district ?? "未分區"} · {entryLabel(account.clientCount)} · {account.clientCount} 筆 ·{" "}
+            {account.canLogin ? "可登入" : "已停用登入"}
           </p>
           <p className="text-xs text-muted-foreground">建立於 {formatTaipeiDateTime(account.createdAt)}</p>
+          <p className="text-xs text-muted-foreground">
+            最近登入：{account.lastLoginAt ? formatTaipeiLogin(account.lastLoginAt) : "尚未登入"}
+          </p>
         </div>
         <form action={setAccountRole}>
           <input type="hidden" name="id" value={account.id} />
@@ -83,10 +106,61 @@ export function AccountCard({ account, self }: { account: AccountRow; self: bool
           </select>
         </form>
       </div>
+      <form action={setAccountOrg} className="mt-3 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="id" value={account.id} />
+        <Field label="職級" htmlFor={`rank-${account.id}`}>
+          <select
+            id={`rank-${account.id}`}
+            name="jobRank"
+            defaultValue={account.jobRank ?? ""}
+            className="h-11 rounded-lg border bg-white px-2 text-sm"
+          >
+            <option value="">未設定</option>
+            <option value="DM">DM</option>
+            <option value="SP">SP</option>
+            <option value="UM">UM</option>
+            <option value="CA">CA</option>
+          </select>
+        </Field>
+        <Field label="區" htmlFor={`district-${account.id}`}>
+          <Input
+            id={`district-${account.id}`}
+            name="district"
+            defaultValue={account.district ?? ""}
+            placeholder="例如秋藝區"
+            className={`${controlClass} w-36`}
+          />
+        </Field>
+        <Button type="submit" variant="outline" className="h-11 bg-white">
+          儲存職級
+        </Button>
+      </form>
+      <div className="mt-3">
+        {account.canLogin && !canDisableLogin ? (
+          <p className="text-xs text-muted-foreground">
+            {self ? "不能停用自己的登入。" : "至少要保留一位可以登入的管理員。"}
+          </p>
+        ) : (
+          <form action={setAccountLogin}>
+            <input type="hidden" name="id" value={account.id} />
+            <input type="hidden" name="canLogin" value={account.canLogin ? "no" : "yes"} />
+            <Button type="submit" variant="outline" className="h-9 bg-white">
+              {account.canLogin ? "停用登入" : "開放登入"}
+            </Button>
+          </form>
+        )}
+      </div>
       <form action={action} className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="id" value={account.id} />
         <Field label="重設密碼" htmlFor={`password-${account.id}`}>
-          <Input id={`password-${account.id}`} name="password" type="password" required minLength={8} className={`${controlClass} w-48`} autoComplete="new-password" />
+          <Input
+            id={`password-${account.id}`}
+            name="password"
+            type="password"
+            required
+            className={`${controlClass} w-48`}
+            autoComplete="new-password"
+          />
         </Field>
         <Button type="submit" variant="outline" className="h-11 bg-white" disabled={pending}>
           {pending ? "更新中…" : "重設"}
@@ -104,18 +178,33 @@ export function AccountCard({ account, self }: { account: AccountRow; self: bool
               <AlertDialogHeader>
                 <AlertDialogTitle>刪除 {account.displayName}？</AlertDialogTitle>
                 <AlertDialogDescription>
-                  這個帳號的 {account.clientCount} 筆客戶資料會一併刪除。你看不到那些客戶內容，刪除後也無法復原。
+                  {account.clientCount > 0
+                    ? `此帳號有 ${account.clientCount} 位客戶。確認後只會刪除這個人的客戶、登入工作階段與提醒紀錄，其他夥伴的資料不會動，而且無法復原。`
+                    : "此帳號沒有客戶。刪除後會清除這個人的登入工作階段，無法復原。"}
                 </AlertDialogDescription>
               </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>取消</AlertDialogCancel>
-                <form action={removeAccount}>
-                  <input type="hidden" name="id" value={account.id} />
+              <form action={removeAccount}>
+                <input type="hidden" name="id" value={account.id} />
+                {account.clientCount > 0 ? (
+                  <label className="mb-4 flex items-start gap-2 text-sm" htmlFor={`confirm-clients-${account.id}`}>
+                    <input
+                      id={`confirm-clients-${account.id}`}
+                      name="confirmClients"
+                      type="checkbox"
+                      value="yes"
+                      required
+                      className="mt-1 size-4"
+                    />
+                    <span>我確定要刪除這個人，並一併刪除其 {account.clientCount} 位客戶資料。</span>
+                  </label>
+                ) : null}
+                <AlertDialogFooter>
+                  <AlertDialogCancel>取消</AlertDialogCancel>
                   <AlertDialogAction type="submit" className="bg-destructive text-white hover:bg-destructive/90">
                     確認刪除
                   </AlertDialogAction>
-                </form>
-              </AlertDialogFooter>
+                </AlertDialogFooter>
+              </form>
             </AlertDialogContent>
           </AlertDialog>
         </div>
