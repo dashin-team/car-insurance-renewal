@@ -2,25 +2,52 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardList, LayoutDashboard, LogOut, Network, Settings, Shield, Users } from "lucide-react";
+import {
+  ClipboardList,
+  ExternalLink,
+  FileDown,
+  LayoutDashboard,
+  LogOut,
+  Network,
+  Settings,
+  Shield,
+  Users,
+} from "lucide-react";
 import { logout } from "@/lib/actions";
 import { roleLabel } from "@/lib/format";
-import { isSupervisor } from "@/lib/org";
+import { appNavItems, type AppNavItem, type AppNavKey } from "@/lib/nav";
 import type { SessionUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SiteLogo } from "@/components/site-logo";
 import { Button } from "@/components/ui/button";
 
-const NAV = [
-  { href: "/", label: "總覽", icon: LayoutDashboard },
-  { href: "/clients", label: "客戶", icon: Users },
-  { href: "/claims", label: "理賠進度追蹤", icon: ClipboardList },
-  { href: "/settings", label: "設定", icon: Settings },
-];
+const ICONS: Record<AppNavKey, typeof LayoutDashboard> = {
+  home: LayoutDashboard,
+  clients: Users,
+  documents: FileDown,
+  claims: ClipboardList,
+  team: Network,
+  settings: Settings,
+  admin: Shield,
+};
 
-function isCurrent(pathname: string, href: string) {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+function isCurrent(pathname: string, item: AppNavItem) {
+  if (item.external) return false;
+  if (item.href === "/") return pathname === "/";
+  return pathname === item.href || pathname.startsWith(`${item.href}/`);
+}
+
+function mobileColumns(count: number) {
+  if (count >= 7) return "grid grid-cols-7";
+  if (count === 6) return "grid grid-cols-6";
+  if (count === 5) return "grid grid-cols-5";
+  return "grid grid-cols-4";
+}
+
+function noticeCount(key: AppNavKey, expiryUnread: number, claimNotices: number) {
+  if (key === "home") return expiryUnread;
+  if (key === "claims") return claimNotices;
+  return 0;
 }
 
 export function AppShell({
@@ -35,19 +62,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const teamItem = { href: "/team", label: "轄下", icon: Network, count: 0 };
-  const supervisor = isSupervisor(user.jobRank, user.district);
-  const counted = NAV.map((item) => ({
-    ...item,
-    count: item.href === "/" ? expiryUnread : item.href === "/claims" ? claimNotices : 0,
-  }));
-  const items = [
-    ...counted.slice(0, 3),
-    ...(supervisor ? [teamItem] : []),
-    counted[3],
-    ...(user.role === "admin" ? [{ href: "/admin/users", label: "人員管理", icon: Shield, count: 0 }] : []),
-  ];
-  const mobileItems = items;
+  const items = appNavItems(user);
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_minmax(0,1fr)]">
@@ -58,12 +73,10 @@ export function AppShell({
         <nav className="flex flex-1 flex-col gap-1 px-3" aria-label="主要">
           {items.map((item) => (
             <NavLink
-              key={item.href}
-              href={item.href}
-              label={item.label}
-              current={isCurrent(pathname, item.href)}
-              icon={item.icon}
-              unread={item.count}
+              key={item.key}
+              item={item}
+              current={isCurrent(pathname, item)}
+              unread={noticeCount(item.key, expiryUnread, claimNotices)}
             />
           ))}
         </nav>
@@ -116,32 +129,32 @@ export function AppShell({
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           aria-label="主要"
         >
-          <ul
-            className={
-              mobileItems.length > 5 ? "grid grid-cols-6" : mobileItems.length > 4 ? "grid grid-cols-5" : "grid grid-cols-4"
-            }
-          >
-            {mobileItems.map((item) => {
-              const current = isCurrent(pathname, item.href);
-              const Icon = item.icon;
+          <ul className={mobileColumns(items.length)}>
+            {items.map((item) => {
+              const current = isCurrent(pathname, item);
+              const Icon = ICONS[item.key];
+              const count = noticeCount(item.key, expiryUnread, claimNotices);
               return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    aria-current={current ? "page" : undefined}
+                <li key={item.key}>
+                  <ItemLink
+                    item={item}
+                    current={current}
                     className={cn(
                       "relative flex h-16 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-[11px] leading-tight",
                       current ? "text-[#13262f]" : "text-muted-foreground",
                     )}
                   >
                     <Icon className="size-5" />
-                    {item.label}
-                    {item.count > 0 ? (
+                    <span className="inline-flex items-center gap-0.5">
+                      {item.label}
+                      {item.external ? <ExternalLink className="size-2.5 shrink-0" aria-hidden="true" /> : null}
+                    </span>
+                    {count > 0 ? (
                       <span className="absolute top-1.5 right-[calc(50%-22px)]">
-                        <Count count={item.count} />
+                        <Count count={count} />
                       </span>
                     ) : null}
-                  </Link>
+                  </ItemLink>
                 </li>
               );
             })}
@@ -160,31 +173,47 @@ function Brand({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function NavLink({
-  href,
-  label,
-  current,
-  icon: Icon,
-  unread,
-}: {
-  href: string;
-  label: string;
-  current: boolean;
-  icon: typeof LayoutDashboard;
-  unread: number;
-}) {
+function NavLink({ item, current, unread }: { item: AppNavItem; current: boolean; unread: number }) {
+  const Icon = ICONS[item.key];
   return (
-    <Link
-      href={href}
-      aria-current={current ? "page" : undefined}
+    <ItemLink
+      item={item}
+      current={current}
       className={cn(
         "flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-[#f4efe6]/75 hover:bg-white/10 hover:text-white",
         current && "bg-white/10 text-white shadow-[inset_3px_0_0_#c4a265]",
       )}
     >
       <Icon className="size-4" />
-      <span className="flex-1">{label}</span>
+      <span className="flex-1">{item.label}</span>
+      {item.external ? <ExternalLink className="size-3 shrink-0 opacity-70" aria-hidden="true" /> : null}
       {unread > 0 ? <Count count={unread} /> : null}
+    </ItemLink>
+  );
+}
+
+function ItemLink({
+  item,
+  current,
+  className,
+  children,
+}: {
+  item: AppNavItem;
+  current: boolean;
+  className: string;
+  children: React.ReactNode;
+}) {
+  if (item.external) {
+    return (
+      <a href={item.href} target="_blank" rel="noopener noreferrer" className={cn("relative", className)}>
+        {children}
+        <span className="sr-only">（另開新分頁）</span>
+      </a>
+    );
+  }
+  return (
+    <Link href={item.href} aria-current={current ? "page" : undefined} className={className}>
+      {children}
     </Link>
   );
 }
