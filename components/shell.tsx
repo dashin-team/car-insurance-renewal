@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, LayoutDashboard, LogOut, Network, Settings, Shield, Users } from "lucide-react";
+import { ClipboardList, LayoutDashboard, LogOut, Network, Settings, Shield, Users } from "lucide-react";
 import { logout } from "@/lib/actions";
 import { roleLabel } from "@/lib/format";
 import { isSupervisor } from "@/lib/org";
@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 const NAV = [
   { href: "/", label: "總覽", icon: LayoutDashboard },
   { href: "/clients", label: "客戶", icon: Users },
-  { href: "/reminders", label: "提醒", icon: Bell },
+  { href: "/claims", label: "理賠進度追蹤", icon: ClipboardList },
   { href: "/settings", label: "設定", icon: Settings },
 ];
 
@@ -25,28 +25,29 @@ function isCurrent(pathname: string, href: string) {
 
 export function AppShell({
   user,
-  unread,
+  expiryUnread,
+  claimNotices,
   children,
 }: {
   user: SessionUser;
-  unread: number;
+  expiryUnread: number;
+  claimNotices: number;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const teamItem = { href: "/team", label: "轄下", icon: Network };
+  const teamItem = { href: "/team", label: "轄下", icon: Network, count: 0 };
   const supervisor = isSupervisor(user.jobRank, user.district);
+  const counted = NAV.map((item) => ({
+    ...item,
+    count: item.href === "/" ? expiryUnread : item.href === "/claims" ? claimNotices : 0,
+  }));
   const items = [
-    ...NAV.slice(0, 3),
+    ...counted.slice(0, 3),
     ...(supervisor ? [teamItem] : []),
-    NAV[3],
-    ...(user.role === "admin" ? [{ href: "/admin/users", label: "人員管理", icon: Shield }] : []),
+    counted[3],
+    ...(user.role === "admin" ? [{ href: "/admin/users", label: "人員管理", icon: Shield, count: 0 }] : []),
   ];
-  const mobileItems = [
-    ...NAV.slice(0, 3),
-    ...(supervisor ? [teamItem] : []),
-    NAV[3],
-    ...(user.role === "admin" ? [{ href: "/admin/users", label: "人員管理", icon: Shield }] : []),
-  ];
+  const mobileItems = items;
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_minmax(0,1fr)]">
@@ -62,7 +63,7 @@ export function AppShell({
               label={item.label}
               current={isCurrent(pathname, item.href)}
               icon={item.icon}
-              unread={item.href === "/reminders" ? unread : 0}
+              unread={item.count}
             />
           ))}
         </nav>
@@ -89,12 +90,12 @@ export function AppShell({
           <Brand compact />
           <div className="flex items-center gap-2">
             <Link
-              href="/reminders"
+              href="/claims"
               className="relative grid size-10 place-items-center rounded-lg hover:bg-white/10"
-              aria-label={unread ? `提醒，${unread} 則未讀` : "提醒"}
+              aria-label={claimNotices ? `理賠進度追蹤，${claimNotices} 則可申請初判表` : "理賠進度追蹤"}
             >
-              <Bell className="size-5" />
-              {unread > 0 ? <Count count={unread} /> : null}
+              <ClipboardList className="size-5" />
+              {claimNotices > 0 ? <Count count={claimNotices} /> : null}
             </Link>
             <form action={logout}>
               <button
@@ -129,15 +130,15 @@ export function AppShell({
                     href={item.href}
                     aria-current={current ? "page" : undefined}
                     className={cn(
-                      "relative flex h-16 flex-col items-center justify-center gap-1 text-[11px]",
+                      "relative flex h-16 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-[11px] leading-tight",
                       current ? "text-[#13262f]" : "text-muted-foreground",
                     )}
                   >
                     <Icon className="size-5" />
                     {item.label}
-                    {item.href === "/reminders" && unread > 0 ? (
-                      <span className="absolute top-2 right-[calc(50%-22px)]">
-                        <Count count={unread} />
+                    {item.count > 0 ? (
+                      <span className="absolute top-1.5 right-[calc(50%-22px)]">
+                        <Count count={item.count} />
                       </span>
                     ) : null}
                   </Link>

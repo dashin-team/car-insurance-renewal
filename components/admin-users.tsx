@@ -202,8 +202,8 @@ export function AccountCard({
                 <AlertDialogTitle>刪除 {account.displayName}？</AlertDialogTitle>
                 <AlertDialogDescription>
                   {account.clientCount > 0
-                    ? `此帳號有 ${account.clientCount} 位客戶。確認後只會刪除這個人的客戶、登入工作階段與提醒紀錄，其他夥伴的資料不會動，而且無法復原。`
-                    : "此帳號沒有客戶。刪除後會清除這個人的登入工作階段，無法復原。"}
+                    ? `此帳號有 ${account.clientCount} 位客戶。確認後只會刪除這個人的客戶、理賠紀錄、登入工作階段與提醒紀錄，其他夥伴的資料不會動，而且無法復原。`
+                    : "此帳號沒有客戶。刪除後會清除這個人的登入工作階段與理賠紀錄，無法復原。"}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <form action={removeAccount}>

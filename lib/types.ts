@@ -58,6 +58,26 @@ export type ReminderItem = {
   read: boolean;
 };
 
+export type ClaimInput = {
+  accidentPerson: string;
+  accidentAt: string;
+  adjusterName: string;
+  adjusterPhone: string;
+  status: string;
+  progress: string;
+  clientId: number | null;
+};
+
+export type ClaimRecord = ClaimInput & {
+  id: number;
+  userId: number;
+  clientName: string | null;
+  clientPlate: string | null;
+  preliminaryAppliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type AccountRow = {
   id: number;
   username: string;
