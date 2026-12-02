@@ -20,6 +20,33 @@ export function validatePassword(password: string): string | null {
   return null;
 }
 
+/**
+ * Passwords an admin assigns (new person or reset).
+ * Length 8–72, or the exact PARTNER_INITIAL_PASSWORD value when that is shorter.
+ */
+export function validateManagedPassword(
+  password: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  if (password.length >= 8 && password.length <= 72) return null;
+  const initial = env.PARTNER_INITIAL_PASSWORD;
+  if (initial && password === initial && password.length >= 1 && password.length <= 72) return null;
+  if (password.length > 72) return "密碼需為 8–72 個字元。";
+  return "密碼需為 8–72 個字元。短於 8 個字元時，只能使用環境變數 PARTNER_INITIAL_PASSWORD 的值。";
+}
+
+/**
+ * A person changing their own password.
+ * Partners stay at 8–72. Admins may use 1–72 so a shorter admin password can be replaced here.
+ */
+export function validateOwnPassword(password: string, role: Role): string | null {
+  if (role === "admin") {
+    if (password.length < 1 || password.length > 72) return "密碼需為 1–72 個字元。";
+    return null;
+  }
+  return validatePassword(password);
+}
+
 export function validateDisplayName(name: string): string | null {
   const trimmed = name.trim();
   if (!trimmed || trimmed.length > 40) return "顯示名稱需為 1–40 個字。";

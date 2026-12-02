@@ -24,14 +24,19 @@ export function ProfileForm({ displayName }: { displayName: string }) {
   );
 }
 
-export function PasswordForm() {
+export function PasswordForm({ admin = false }: { admin?: boolean }) {
   const [state, action, pending] = useActionState(savePassword, initial);
   return (
     <form action={action} className="grid gap-3">
       <Field label="目前密碼" htmlFor="current" error={state.fieldErrors?.current}>
         <Input id="current" name="current" type="password" autoComplete="current-password" required className={controlClass} />
       </Field>
-      <Field label="新密碼" htmlFor="next" error={state.fieldErrors?.next}>
+      <Field
+        label="新密碼"
+        htmlFor="next"
+        error={state.fieldErrors?.next}
+        hint={admin ? "管理員可設定 1–72 個字元。" : "需為 8–72 個字元。"}
+      >
         <Input id="next" name="next" type="password" autoComplete="new-password" required className={controlClass} />
       </Field>
       <Field label="確認新密碼" htmlFor="confirm" error={state.fieldErrors?.confirm}>

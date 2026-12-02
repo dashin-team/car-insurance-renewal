@@ -14,14 +14,14 @@ export default async function SignupPage() {
     return (
       <AuthFrame
         title="未開放註冊"
-        subtitle="請聯絡南恩通訊處的管理員建立帳號。"
+        subtitle="請聯絡管理員建立帳號。"
         footer={
           <Link href="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
             返回登入
           </Link>
         }
       >
-        <p className="text-sm leading-6">管理員可在「夥伴帳號」新增夥伴，並設定初始密碼。</p>
+        <p className="text-sm leading-6">管理員可在「人員管理」新增人員，並設定初始密碼與是否可以登入。</p>
       </AuthFrame>
     );
   }

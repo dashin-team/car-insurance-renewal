@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, LayoutDashboard, LogOut, Settings, Shield, Users } from "lucide-react";
+import { Bell, LayoutDashboard, LogOut, Network, Settings, Shield, Users } from "lucide-react";
 import { logout } from "@/lib/actions";
 import { roleLabel } from "@/lib/format";
+import { isSupervisor } from "@/lib/org";
 import type { SessionUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { SiteLogo } from "@/components/site-logo";
 import { Button } from "@/components/ui/button";
 
 const NAV = [
@@ -31,10 +33,20 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const items =
-    user.role === "admin"
-      ? [...NAV, { href: "/admin/users", label: "夥伴帳號", icon: Shield }]
-      : NAV;
+  const teamItem = { href: "/team", label: "轄下", icon: Network };
+  const supervisor = isSupervisor(user.jobRank, user.district);
+  const items = [
+    ...NAV.slice(0, 3),
+    ...(supervisor ? [teamItem] : []),
+    NAV[3],
+    ...(user.role === "admin" ? [{ href: "/admin/users", label: "人員管理", icon: Shield }] : []),
+  ];
+  const mobileItems = [
+    ...NAV.slice(0, 3),
+    ...(supervisor ? [teamItem] : []),
+    NAV[3],
+    ...(user.role === "admin" ? [{ href: "/admin/users", label: "人員管理", icon: Shield }] : []),
+  ];
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_minmax(0,1fr)]">
@@ -103,8 +115,12 @@ export function AppShell({
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           aria-label="主要"
         >
-          <ul className="grid grid-cols-4">
-            {NAV.map((item) => {
+          <ul
+            className={
+              mobileItems.length > 5 ? "grid grid-cols-6" : mobileItems.length > 4 ? "grid grid-cols-5" : "grid grid-cols-4"
+            }
+          >
+            {mobileItems.map((item) => {
               const current = isCurrent(pathname, item.href);
               const Icon = item.icon;
               return (
@@ -137,14 +153,8 @@ export function AppShell({
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <Link href="/" className="flex items-center gap-2.5">
-      <span className="grid size-9 place-items-center rounded-lg bg-[#c4a265] text-sm font-bold text-[#13262f]">
-        續
-      </span>
-      <span className={compact ? "leading-tight" : ""}>
-        <span className="block text-sm font-semibold tracking-wide">車險續保通知</span>
-        <span className="block text-[11px] text-[#f4efe6]/65">南恩通訊處</span>
-      </span>
+    <Link href="/" className="inline-flex max-w-full items-center">
+      <SiteLogo className={compact ? "h-11" : "h-14"} />
     </Link>
   );
 }

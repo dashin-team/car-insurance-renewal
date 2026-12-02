@@ -1,19 +1,25 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
 import {
   deleteUser,
   findUserByUsername,
   getClient,
   insertClient,
   insertUser,
+  listAccounts,
   listClients,
+  listLoginEvents,
   markReminderRead,
   readKeys,
+  recordLogin,
   saveIntakeRows,
+  updateCanLogin,
   updateClient,
 } from "@/lib/data";
 import { databaseUrlFromEnv, prepareDatabase } from "@/lib/db";
+import { formatTaipeiLogin } from "@/lib/dates";
 import { hashPassword, verifyPassword } from "@/lib/passwords";
 import { MIGRATIONS, migrationSql } from "@/lib/schema";
 import { openDatabase } from "@/lib/test-db";
@@ -73,8 +79,10 @@ test("committed Netlify migrations match the schema applied at startup", () => {
 test("first admin password comes from INITIAL_ADMIN_PASSWORD or is generated once", async () => {
   const previousPassword = process.env.INITIAL_ADMIN_PASSWORD;
   const previousUsername = process.env.ADMIN_USERNAME;
+  const previousPartner = process.env.PARTNER_INITIAL_PASSWORD;
   const originalInfo = console.info;
   try {
+    delete process.env.PARTNER_INITIAL_PASSWORD;
     process.env.ADMIN_USERNAME = "admin";
     process.env.INITIAL_ADMIN_PASSWORD = "from-env-only";
     const fromEnv = await openDatabase();
@@ -108,13 +116,17 @@ test("first admin password comes from INITIAL_ADMIN_PASSWORD or is generated onc
     else process.env.INITIAL_ADMIN_PASSWORD = previousPassword;
     if (previousUsername === undefined) delete process.env.ADMIN_USERNAME;
     else process.env.ADMIN_USERNAME = previousUsername;
+    if (previousPartner === undefined) delete process.env.PARTNER_INITIAL_PASSWORD;
+    else process.env.PARTNER_INITIAL_PASSWORD = previousPartner;
   }
 });
 
 test("initial admin username may be non-ASCII, such as 南恩", async () => {
   const previousPassword = process.env.INITIAL_ADMIN_PASSWORD;
   const previousUsername = process.env.ADMIN_USERNAME;
+  const previousPartner = process.env.PARTNER_INITIAL_PASSWORD;
   try {
+    delete process.env.PARTNER_INITIAL_PASSWORD;
     process.env.ADMIN_USERNAME = "南恩";
     process.env.INITIAL_ADMIN_PASSWORD = "office-pass-1";
     const db = await openDatabase();
@@ -123,12 +135,42 @@ test("initial admin username may be non-ASCII, such as 南恩", async () => {
     assert.equal(admin.username, "南恩");
     assert.equal(admin.role, "admin");
     assert.equal(verifyPassword("office-pass-1", admin.passwordHash), true);
+    assert.equal(admin.canLogin, true);
     await db.close();
   } finally {
     if (previousPassword === undefined) delete process.env.INITIAL_ADMIN_PASSWORD;
     else process.env.INITIAL_ADMIN_PASSWORD = previousPassword;
     if (previousUsername === undefined) delete process.env.ADMIN_USERNAME;
     else process.env.ADMIN_USERNAME = previousUsername;
+    if (previousPartner === undefined) delete process.env.PARTNER_INITIAL_PASSWORD;
+    else process.env.PARTNER_INITIAL_PASSWORD = previousPartner;
+  }
+});
+
+test("successful login time stays on the account and in history", async () => {
+  const db = await openDatabase({ seed: false });
+  try {
+    const userId = await insertUser(db, {
+      username: "agent.lin",
+      passwordHash: hashPassword("sample-password-1"),
+      displayName: "林夥伴",
+      role: "agent",
+      messageTemplate: DEFAULT_TEMPLATE,
+    });
+    assert.equal((await listAccounts(db)).find((account) => account.id === userId)?.lastLoginAt, null);
+    const at = new Date("2026-12-01T16:23:00.000Z");
+    await recordLogin(db, userId, "agent.lin", at);
+    const account = (await listAccounts(db)).find((row) => row.id === userId);
+    assert.equal(account?.lastLoginAt ? formatTaipeiLogin(account.lastLoginAt) : "", "2026/12/2 00:23");
+    assert.equal((await listLoginEvents(db))[0]?.username, "agent.lin");
+    assert.equal((await listLoginEvents(db))[0]?.displayName, "林夥伴");
+    await deleteUser(db, userId);
+    const after = await listLoginEvents(db);
+    assert.equal(after[0]?.username, "agent.lin");
+    assert.equal(after[0]?.displayName, null);
+    assert.equal(await getClient(db, userId, 1), null);
+  } finally {
+    await db.close();
   }
 });
 
@@ -175,6 +217,14 @@ test("each user only sees their own clients", async () => {
     await deleteUser(db, agentId);
     assert.deepEqual(await listClients(db, agentId), []);
     assert.equal((await getClient(db, adminId, adminClient))?.plate, "AAA-1111");
+
+    const accounts = await listAccounts(db);
+    const adminAccount = accounts.find((account) => account.id === adminId);
+    assert.equal(adminAccount?.canLogin, true);
+    await updateCanLogin(db, adminId, false);
+    assert.equal((await findUserByUsername(db, "admin"))?.canLogin, false);
+    await updateCanLogin(db, adminId, true);
+    assert.equal((await listAccounts(db)).find((account) => account.id === adminId)?.canLogin, true);
   } finally {
     await db.close();
   }
@@ -226,5 +276,27 @@ test("old single policy_end stays unlabeled, and the same plate updates without 
     assert.equal(again, true);
   } finally {
     await db.close();
+  }
+});
+
+test("existing users gain can_login true when the column is added", async () => {
+  const client = new PGlite();
+  try {
+    const initial = MIGRATIONS.find((migration) => migration.id === "20261201120000_init");
+    const added = MIGRATIONS.find((migration) => migration.id === "20261201183000_user_can_login");
+    assert.ok(initial);
+    assert.ok(added);
+    for (const statement of initial.statements) await client.exec(statement);
+    await client.query(
+      `INSERT INTO users (username, password_hash, display_name, role, message_template, created_at)
+       VALUES ('legacy', 'stored-marker', '舊帳號', 'agent', 'tmpl', '2026-01-01T00:00:00.000Z')`,
+    );
+    for (const statement of added.statements) await client.exec(statement);
+    const result = await client.query<{ can_login: boolean }>(
+      "SELECT can_login FROM users WHERE username = 'legacy'",
+    );
+    assert.equal(result.rows[0]?.can_login, true);
+  } finally {
+    await client.close();
   }
 });

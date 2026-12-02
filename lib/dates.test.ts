@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bucketOf, daysUntil, parseFlexibleDate, reminderLevel } from "@/lib/dates";
+import { bucketOf, daysUntil, formatTaipeiLogin, parseFlexibleDate, reminderLevel } from "@/lib/dates";
+
+test("login time is shown in Taipei without a leading zero on the day", () => {
+  assert.equal(formatTaipeiLogin("2026-12-01T16:23:00.000Z"), "2026/12/2 00:23");
+  assert.equal(formatTaipeiLogin(new Date("2026-12-01T16:23:00.000Z")), "2026/12/2 00:23");
+});
 
 test("parses western, slashed, and ROC dates", () => {
   assert.equal(parseFlexibleDate("2026-12-01"), "2026-12-01");
