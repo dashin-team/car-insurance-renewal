@@ -6,10 +6,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "車險續保通知",
-    template: "%s · 車險續保通知",
+    default: "車險小管家",
+    template: "%s · 車險小管家",
   },
-  description: "富邦產險南恩通訊處的車險客戶、到期提醒與續保訊息。",
+  description: "車險客戶、到期提醒與續保訊息。",
   robots: { index: false, follow: false },
 };
 

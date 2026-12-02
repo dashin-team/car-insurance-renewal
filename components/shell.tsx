@@ -7,6 +7,7 @@ import { logout } from "@/lib/actions";
 import { roleLabel } from "@/lib/format";
 import type { SessionUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { SiteLogo } from "@/components/site-logo";
 import { Button } from "@/components/ui/button";
 
 const NAV = [
@@ -137,14 +138,8 @@ export function AppShell({
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <Link href="/" className="flex items-center gap-2.5">
-      <span className="grid size-9 place-items-center rounded-lg bg-[#c4a265] text-sm font-bold text-[#13262f]">
-        續
-      </span>
-      <span className={compact ? "leading-tight" : ""}>
-        <span className="block text-sm font-semibold tracking-wide">車險續保通知</span>
-        <span className="block text-[11px] text-[#f4efe6]/65">南恩通訊處</span>
-      </span>
+    <Link href="/" className="inline-flex max-w-full items-center">
+      <SiteLogo className={compact ? "h-11" : "h-14"} />
     </Link>
   );
 }
