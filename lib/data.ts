@@ -14,6 +14,8 @@ import type { Db, SqlRow } from "@/lib/db";
 import { isJobRank, type JobRank } from "@/lib/org";
 import type {
   AccountRow,
+  ClaimInput,
+  ClaimRecord,
   ClientInput,
   ClientRecord,
   LoginEvent,
@@ -41,6 +43,12 @@ function integer(row: Row, key: string): number {
   if (typeof value === "bigint") return Number(value);
   if (typeof value === "number") return value;
   return Number(value ?? 0);
+}
+
+function nullableInteger(row: Row, key: string): number | null {
+  const value = row[key];
+  if (value === null || value === undefined || value === "") return null;
+  return integer(row, key);
 }
 
 function isoOrNull(value: string | null): string | null {
@@ -603,5 +611,131 @@ export async function markRemindersRead(
       );
     }
   });
+}
+
+const CLAIM_COLUMNS = `c.id, c.user_id, c.client_id, c.accident_person, c.accident_at,
+  c.adjuster_name, c.adjuster_phone, c.status, c.progress, c.preliminary_applied_at,
+  c.created_at, c.updated_at, cl.name AS client_name, cl.plate AS client_plate`;
+
+function mapClaim(row: Row): ClaimRecord {
+  return {
+    id: integer(row, "id"),
+    userId: integer(row, "user_id"),
+    clientId: nullableInteger(row, "client_id"),
+    clientName: nullableText(row, "client_name"),
+    clientPlate: nullableText(row, "client_plate"),
+    accidentPerson: text(row, "accident_person"),
+    accidentAt: text(row, "accident_at"),
+    adjusterName: text(row, "adjuster_name"),
+    adjusterPhone: text(row, "adjuster_phone"),
+    status: text(row, "status"),
+    progress: text(row, "progress"),
+    preliminaryAppliedAt: nullableText(row, "preliminary_applied_at"),
+    createdAt: text(row, "created_at"),
+    updatedAt: text(row, "updated_at"),
+  };
+}
+
+async function claimClientId(db: Db, userId: number, clientId: number | null): Promise<number | null | false> {
+  if (clientId == null) return null;
+  const client = await getClient(db, userId, clientId);
+  return client ? clientId : false;
+}
+
+export async function listClaims(db: Db, userId: number): Promise<ClaimRecord[]> {
+  const result = await db.query(
+    `SELECT ${CLAIM_COLUMNS}
+     FROM claim_cases c
+     LEFT JOIN clients cl ON cl.id = c.client_id AND cl.user_id = c.user_id
+     WHERE c.user_id = $1
+     ORDER BY c.accident_at DESC, c.id DESC`,
+    [userId],
+  );
+  return result.rows.map(mapClaim);
+}
+
+export async function getClaim(db: Db, userId: number, claimId: number): Promise<ClaimRecord | null> {
+  const result = await db.query(
+    `SELECT ${CLAIM_COLUMNS}
+     FROM claim_cases c
+     LEFT JOIN clients cl ON cl.id = c.client_id AND cl.user_id = c.user_id
+     WHERE c.id = $1 AND c.user_id = $2`,
+    [claimId, userId],
+  );
+  const row = result.rows[0];
+  return row ? mapClaim(row) : null;
+}
+
+export async function insertClaim(db: Db, userId: number, input: ClaimInput): Promise<number | null> {
+  const clientId = await claimClientId(db, userId, input.clientId);
+  if (clientId === false) return null;
+  const now = new Date().toISOString();
+  const result = await db.query<{ id: number | string }>(
+    `INSERT INTO claim_cases (
+      user_id, client_id, accident_person, accident_at, adjuster_name, adjuster_phone,
+      status, progress, created_at, updated_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+    RETURNING id`,
+    [
+      userId,
+      clientId,
+      input.accidentPerson,
+      input.accidentAt,
+      input.adjusterName,
+      input.adjusterPhone,
+      input.status,
+      input.progress,
+      now,
+    ],
+  );
+  return Number(result.rows[0]?.id);
+}
+
+export async function updateClaim(
+  db: Db,
+  userId: number,
+  claimId: number,
+  input: ClaimInput,
+): Promise<boolean> {
+  const clientId = await claimClientId(db, userId, input.clientId);
+  if (clientId === false) return false;
+  const result = await db.query(
+    `UPDATE claim_cases SET
+      client_id = $1, accident_person = $2, accident_at = $3, adjuster_name = $4,
+      adjuster_phone = $5, status = $6, progress = $7, updated_at = $8
+     WHERE id = $9 AND user_id = $10`,
+    [
+      clientId,
+      input.accidentPerson,
+      input.accidentAt,
+      input.adjusterName,
+      input.adjusterPhone,
+      input.status,
+      input.progress,
+      new Date().toISOString(),
+      claimId,
+      userId,
+    ],
+  );
+  return result.rowCount > 0;
+}
+
+export async function deleteClaim(db: Db, userId: number, claimId: number): Promise<boolean> {
+  const result = await db.query("DELETE FROM claim_cases WHERE id = $1 AND user_id = $2", [claimId, userId]);
+  return result.rowCount > 0;
+}
+
+export async function markClaimPreliminaryApplied(db: Db, userId: number, claimId: number): Promise<boolean> {
+  const existing = await getClaim(db, userId, claimId);
+  if (!existing) return false;
+  if (existing.preliminaryAppliedAt) return true;
+  const now = new Date().toISOString();
+  await db.query(
+    `UPDATE claim_cases
+     SET preliminary_applied_at = $1, updated_at = $1
+     WHERE id = $2 AND user_id = $3 AND preliminary_applied_at IS NULL`,
+    [now, claimId, userId],
+  );
+  return true;
 }
 

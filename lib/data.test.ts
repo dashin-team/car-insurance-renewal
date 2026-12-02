@@ -2,20 +2,29 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { openPreliminaryNotices } from "@/lib/claims";
 import {
+  deleteClaim,
+  deleteClient,
   deleteUser,
   findUserByUsername,
+  getClaim,
   getClient,
+  insertClaim,
   insertClient,
   insertUser,
   listAccounts,
+  listClaims,
   listClients,
+  listDistrictMembers,
   listLoginEvents,
+  markClaimPreliminaryApplied,
   markReminderRead,
   readKeys,
   recordLogin,
   saveIntakeRows,
   updateCanLogin,
+  updateClaim,
   updateClient,
 } from "@/lib/data";
 import { databaseUrlFromEnv, prepareDatabase } from "@/lib/db";
@@ -24,7 +33,7 @@ import { hashPassword, verifyPassword } from "@/lib/passwords";
 import { MIGRATIONS, migrationSql } from "@/lib/schema";
 import { openDatabase } from "@/lib/test-db";
 import { DEFAULT_TEMPLATE } from "@/lib/template";
-import type { ClientInput } from "@/lib/types";
+import type { ClaimInput, ClientInput } from "@/lib/types";
 
 const sample = (plate: string): ClientInput => ({
   name: "測試客戶",
@@ -277,6 +286,97 @@ test("old single policy_end stays unlabeled, and the same plate updates without 
   } finally {
     await db.close();
   }
+});
+
+const claimInput = (person: string, at: string, clientId: number | null): ClaimInput => ({
+  accidentPerson: person,
+  accidentAt: at,
+  adjusterName: "陳理賠",
+  adjusterPhone: "0912-000-111",
+  status: "處理中",
+  progress: "等待初判",
+  clientId,
+});
+
+test("claim records stay with their owner and supervisors never see the people involved", async () => {
+  const db = await openDatabase({ seed: false });
+  try {
+    const ownerId = await insertUser(db, {
+      username: "agent.lin",
+      passwordHash: hashPassword("partner-pass"),
+      displayName: "林夥伴",
+      role: "agent",
+      messageTemplate: DEFAULT_TEMPLATE,
+      jobRank: "CA",
+      district: "秋藝區",
+    });
+    const otherId = await insertUser(db, {
+      username: "agent.chen",
+      passwordHash: hashPassword("partner-pass"),
+      displayName: "陳夥伴",
+      role: "agent",
+      messageTemplate: DEFAULT_TEMPLATE,
+    });
+    const supervisorId = await insertUser(db, {
+      username: "supervisor.lin",
+      passwordHash: hashPassword("partner-pass"),
+      displayName: "林主管",
+      role: "agent",
+      messageTemplate: DEFAULT_TEMPLATE,
+      jobRank: "UM",
+      district: "秋藝區",
+    });
+    const ownClient = await insertClient(db, ownerId, sample("AAA-1111"));
+    const otherClient = await insertClient(db, otherId, sample("BBB-2222"));
+    const older = await insertClaim(db, ownerId, claimInput("王小明", "2026-10-15T09:30:00+08:00", ownClient));
+    const newer = await insertClaim(db, ownerId, claimInput("李小姐", "2026-11-20T18:00:00+08:00", null));
+    assert.equal(await insertClaim(db, ownerId, claimInput("不該連到別人", "2026-10-01T08:00:00+08:00", otherClient)), null);
+    const hidden = await insertClaim(db, otherId, claimInput("秘密事故者", "2026-08-01T08:00:00+08:00", otherClient));
+    assert.ok(older && newer && hidden);
+
+    assert.deepEqual(
+      (await listClaims(db, ownerId)).map((row) => row.accidentPerson),
+      ["李小姐", "王小明"],
+    );
+    assert.equal((await listClaims(db, ownerId)).find((row) => row.id === older)?.clientPlate, "AAA-1111");
+    assert.equal(await getClaim(db, otherId, older), null);
+    assert.equal(await updateClaim(db, otherId, older, claimInput("改不到", "2026-10-15T09:30:00+08:00", null)), false);
+    assert.equal(await deleteClaim(db, otherId, older), false);
+    assert.equal((await getClaim(db, ownerId, older))?.accidentPerson, "王小明");
+
+    const notices = openPreliminaryNotices(await listClaims(db, ownerId), "2026-12-02");
+    assert.deepEqual(notices.map((row) => row.accidentPerson), ["王小明"]);
+    assert.equal(await markClaimPreliminaryApplied(db, otherId, older), false);
+    assert.equal(await markClaimPreliminaryApplied(db, ownerId, older), true);
+    assert.equal(openPreliminaryNotices(await listClaims(db, ownerId), "2026-12-02").length, 0);
+    assert.ok((await getClaim(db, ownerId, older))?.preliminaryAppliedAt);
+    assert.equal(await markClaimPreliminaryApplied(db, ownerId, older), true);
+
+    const members = await listDistrictMembers(db, "秋藝區", supervisorId);
+    assert.equal(members.some((member) => member.id === ownerId), true);
+    assert.equal(JSON.stringify(members).includes("王小明"), false);
+    assert.equal(JSON.stringify(members).includes("秘密事故者"), false);
+    assert.equal(JSON.stringify(await listClaims(db, supervisorId)).includes("王小明"), false);
+
+    await deleteClient(db, ownerId, ownClient);
+    const afterClient = await getClaim(db, ownerId, older);
+    assert.equal(afterClient?.clientId, null);
+    assert.equal(afterClient?.accidentPerson, "王小明");
+
+    await deleteUser(db, ownerId);
+    assert.deepEqual(await listClaims(db, ownerId), []);
+    assert.equal((await listClaims(db, otherId))[0]?.accidentPerson, "秘密事故者");
+  } finally {
+    await db.close();
+  }
+});
+
+test("claim migration is idempotent and ordered after the applied car lines migration", () => {
+  const claim = MIGRATIONS.find((migration) => migration.id === "20261202233000_claim_cases");
+  assert.ok(claim);
+  assert.equal(claim.id > "20261202120000_car_lines", true);
+  assert.match(claim.statements.join("\n"), /CREATE TABLE IF NOT EXISTS claim_cases/);
+  assert.match(claim.statements.join("\n"), /CREATE INDEX IF NOT EXISTS/);
 });
 
 test("existing users gain can_login true when the column is added", async () => {

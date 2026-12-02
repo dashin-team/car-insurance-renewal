@@ -1,9 +1,10 @@
 import type { Role } from "@/lib/constants";
+import { parseClaimFields } from "@/lib/claims";
 import { samePasswordLetters } from "@/lib/passwords";
 import { carWriteFields, isCarError, type CarRow } from "@/lib/car-renewals";
 import { scrubCarText } from "@/lib/car-intake";
 import { inputFromWrite } from "@/lib/data";
-import type { ClientInput } from "@/lib/types";
+import type { ClaimInput, ClientInput } from "@/lib/types";
 
 const USERNAME = /^[A-Za-z0-9._-]{3,32}$/;
 
@@ -60,6 +61,20 @@ export function validateDisplayName(name: string): string | null {
 export function validateRole(role: string): Role | null {
   if (role === "admin" || role === "agent") return role;
   return null;
+}
+
+export function claimFromForm(
+  formData: FormData,
+): { ok: true; value: ClaimInput } | { ok: false; error: string } {
+  return parseClaimFields({
+    accidentPerson: String(formData.get("accidentPerson") ?? ""),
+    accidentAt: String(formData.get("accidentAt") ?? ""),
+    adjusterName: String(formData.get("adjusterName") ?? ""),
+    adjusterPhone: String(formData.get("adjusterPhone") ?? ""),
+    status: String(formData.get("status") ?? ""),
+    progress: String(formData.get("progress") ?? ""),
+    clientId: String(formData.get("clientId") ?? ""),
+  });
 }
 
 export function carFromForm(

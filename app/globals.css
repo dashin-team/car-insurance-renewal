@@ -334,6 +334,10 @@
   border-radius: 10px;
 }
 
+.car-warn .car-btn {
+  margin-top: 8px;
+}
+
 .car-muted {
   color: #3e4e6b;
   font-size: 12px;

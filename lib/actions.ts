@@ -11,15 +11,18 @@ import {
   countAdmins,
   countClients,
   countEnabledAdmins,
+  deleteClaim,
   deleteClient,
   deleteSessionsForUser,
   deleteUser,
   findUserById,
   findUserByUsername,
   getClient,
+  insertClaim,
   insertClient,
   insertUser,
   listClients,
+  markClaimPreliminaryApplied,
   markReminderRead,
   markRemindersRead,
   readKeys,
@@ -27,6 +30,7 @@ import {
   remindersFor,
   saveIntakeRows,
   updateCanLogin,
+  updateClaim,
   updateClient,
   updateDisplayName,
   updateOrg,
@@ -41,6 +45,7 @@ import { DEFAULT_TEMPLATE } from "@/lib/template";
 import type { FieldErrors, FormState } from "@/lib/types";
 import {
   carFromForm,
+  claimFromForm,
   validateDisplayName,
   validateManagedPassword,
   validateOwnPassword,
@@ -52,7 +57,14 @@ import { clearSession, createSession, requireAdmin, requireUser } from "@/lib/au
 function revalidateClients() {
   revalidatePath("/");
   revalidatePath("/clients");
+  revalidatePath("/claims");
   revalidatePath("/reminders");
+}
+
+function revalidateClaims() {
+  revalidatePath("/");
+  revalidatePath("/claims");
+  revalidatePath("/", "layout");
 }
 
 function asLevel(value: string): ReminderLevel | null {
@@ -209,6 +221,47 @@ export async function removeClient(formData: FormData) {
   redirect("/clients?deleted=1");
 }
 
+export async function saveClaim(formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = claimFromForm(formData);
+  if (!parsed.ok) return { error: parsed.error };
+  const db = await getDb();
+  if (parsed.value.clientId != null && !(await getClient(db, user.id, parsed.value.clientId))) {
+    return { error: "找不到這位客戶，或你沒有權限關聯。" };
+  }
+  const rawId = String(formData.get("id") ?? "");
+  if (!rawId) {
+    const id = await insertClaim(db, user.id, parsed.value);
+    if (id == null) return { error: "找不到這位客戶，或你沒有權限關聯。" };
+    revalidateClaims();
+    return { ok: "已儲存" };
+  }
+  const id = Number(rawId);
+  if (!Number.isInteger(id)) return { error: "找不到這筆理賠，或你沒有權限修改。" };
+  const saved = await updateClaim(db, user.id, id, parsed.value);
+  if (!saved) return { error: "找不到這筆理賠，或你沒有權限修改。" };
+  revalidateClaims();
+  return { ok: "已儲存" };
+}
+
+export async function removeClaim(formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = Number(formData.get("id"));
+  if (!Number.isInteger(id)) return { error: "找不到這筆理賠，或你沒有權限刪除。" };
+  const removed = await deleteClaim(await getDb(), user.id, id);
+  if (!removed) return { error: "找不到這筆理賠，或你沒有權限刪除。" };
+  revalidateClaims();
+  return { ok: "已刪除" };
+}
+
+export async function markPreliminaryApplied(formData: FormData) {
+  const user = await requireUser();
+  const id = Number(formData.get("id"));
+  if (!Number.isInteger(id)) return;
+  await markClaimPreliminaryApplied(await getDb(), user.id, id);
+  revalidateClaims();
+}
+
 export async function markRead(formData: FormData) {
   const user = await requireUser();
   const clientId = Number(formData.get("clientId"));
@@ -216,8 +269,8 @@ export async function markRead(formData: FormData) {
   const db = await getDb();
   if (!level || !(await getClient(db, user.id, clientId))) return;
   await markReminderRead(db, user.id, clientId, level);
-  revalidatePath("/reminders");
   revalidatePath("/");
+  revalidatePath("/", "layout");
 }
 
 export async function markAllRead() {
@@ -229,7 +282,8 @@ export async function markAllRead() {
     .filter((item) => !item.read)
     .map((item) => ({ clientId: item.client.id, bucket: item.level }));
   await markRemindersRead(db, user.id, pending);
-  revalidatePath("/reminders");
+  revalidatePath("/");
+  revalidatePath("/", "layout");
 }
 
 export async function saveProfile(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -432,7 +486,7 @@ export async function removeAccount(formData: FormData) {
   revalidatePath("/admin/users");
   const notice =
     clientCount > 0
-      ? "已刪除帳號，以及該帳號的客戶資料與登入工作階段。"
-      : "已刪除帳號與登入工作階段。此帳號沒有客戶資料。";
+      ? "已刪除帳號，以及該帳號的客戶資料、理賠紀錄與登入工作階段。"
+      : "已刪除帳號、理賠紀錄與登入工作階段。此帳號沒有客戶資料。";
   redirect("/admin/users?notice=" + encodeURIComponent(notice));
 }

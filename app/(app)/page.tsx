@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { HomeCarList } from "@/components/car-home-list";
+import { ExpiryReminders } from "@/components/expiry-reminders";
+import { PreliminaryNotices } from "@/components/preliminary-notices";
 import { requireUser } from "@/lib/auth";
-import { listClients } from "@/lib/data";
+import { listClaims, listClients, readKeys, remindersFor } from "@/lib/data";
 import { formatSlashDate, greeting, taipeiToday } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 
@@ -10,7 +12,12 @@ export const metadata = { title: "總覽" };
 export default async function DashboardPage() {
   const user = await requireUser();
   const today = taipeiToday();
-  const clients = await listClients(await getDb(), user.id);
+  const db = await getDb();
+  const [clients, reads, claims] = await Promise.all([
+    listClients(db, user.id),
+    readKeys(db, user.id),
+    listClaims(db, user.id),
+  ]);
 
   return (
     <div className="car-page grid gap-4">
@@ -20,6 +27,7 @@ export default async function DashboardPage() {
           {greeting()}，{user.displayName}
         </h1>
       </div>
+      <PreliminaryNotices claims={claims} today={today} />
       <section className="car-home-card">
         <div className="car-home-head">
           <h2>🚗 車險續保通知</h2>
@@ -27,6 +35,7 @@ export default async function DashboardPage() {
         </div>
         <HomeCarList clients={clients} today={today} />
       </section>
+      <ExpiryReminders items={remindersFor(clients, reads, today)} />
     </div>
   );
 }
