@@ -42,6 +42,18 @@ export function accountDeleteBlock(input: {
   return null;
 }
 
+export function partnerInitialResetError(input: {
+  role: Role;
+  initialPassword: string | undefined;
+}): string | null {
+  if (input.role !== "agent") return "只能把夥伴的密碼重設為共用初始密碼。";
+  const initial = input.initialPassword;
+  if (!initial || initial.length < 1 || initial.length > 72) {
+    return "尚未設定共用初始密碼，無法重設。請改為設定一組新密碼。";
+  }
+  return null;
+}
+
 export function loginToggleBlock(input: {
   actorId: number;
   targetId: number;

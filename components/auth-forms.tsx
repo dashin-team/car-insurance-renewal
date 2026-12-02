@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { login } from "@/lib/actions";
 import type { FormState } from "@/lib/types";
+import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, controlClass } from "@/components/field";
@@ -26,14 +27,7 @@ export function LoginForm() {
         />
       </Field>
       <Field label="密碼" htmlFor="password" error={state.fieldErrors?.password}>
-        <Input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          className={controlClass}
-        />
+        <PasswordInput id="password" name="password" autoComplete="current-password" required />
       </Field>
       {state.error ? <p className="text-sm text-destructive">{state.error}</p> : null}
       <Button type="submit" className="h-11" disabled={pending}>

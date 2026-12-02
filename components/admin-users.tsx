@@ -1,11 +1,20 @@
 "use client";
 
 import { useActionState } from "react";
-import { createAccount, removeAccount, resetAccountPassword, setAccountLogin, setAccountOrg, setAccountRole } from "@/lib/actions";
+import {
+  createAccount,
+  removeAccount,
+  resetAccountPassword,
+  resetPartnerInitialPassword,
+  setAccountLogin,
+  setAccountOrg,
+  setAccountRole,
+} from "@/lib/actions";
 import { entryLabel } from "@/lib/org";
 import type { AccountRow, FormState } from "@/lib/types";
 import { formatTaipeiDateTime, formatTaipeiLogin } from "@/lib/dates";
 import { roleLabel } from "@/lib/format";
+import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, controlClass } from "@/components/field";
@@ -38,9 +47,9 @@ export function CreateAccountForm() {
           label="初始密碼"
           htmlFor="password"
           error={state.fieldErrors?.password}
-          hint="至少 8 個字元。若與環境變數 PARTNER_INITIAL_PASSWORD 完全相同，可以更短。請另行告知對方。"
+          hint="至少 8 個字元。短於 8 個字元時，只能使用環境變數 PARTNER_INITIAL_PASSWORD，英文字母不分大小寫。夥伴密碼的英文字母不分大小寫。請另行告知對方。"
         >
-          <Input id="password" name="password" type="password" required className={controlClass} autoComplete="new-password" />
+          <PasswordInput id="password" name="password" required autoComplete="new-password" />
         </Field>
         <Field label="角色" htmlFor="role" error={state.fieldErrors?.role}>
           <select id="role" name="role" defaultValue="agent" className="h-11 w-full rounded-lg border bg-white px-3 text-sm">
@@ -71,6 +80,7 @@ export function AccountCard({
   canDisableLogin: boolean;
 }) {
   const [state, action, pending] = useActionState(resetAccountPassword, initial);
+  const [initialState, initialAction, initialPending] = useActionState(resetPartnerInitialPassword, initial);
   return (
     <article className="rounded-2xl border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -152,22 +162,35 @@ export function AccountCard({
       </div>
       <form action={action} className="mt-3 flex flex-wrap items-end gap-2">
         <input type="hidden" name="id" value={account.id} />
-        <Field label="重設密碼" htmlFor={`password-${account.id}`}>
-          <Input
+        <Field label="設定新密碼" htmlFor={`password-${account.id}`}>
+          <PasswordInput
             id={`password-${account.id}`}
             name="password"
-            type="password"
             required
-            className={`${controlClass} w-48`}
             autoComplete="new-password"
+            className="w-full sm:w-60"
           />
         </Field>
         <Button type="submit" variant="outline" className="h-11 bg-white" disabled={pending}>
-          {pending ? "更新中…" : "重設"}
+          {pending ? "更新中…" : "設定"}
         </Button>
       </form>
+      {account.role === "agent" ? (
+        <p className="mt-1 text-xs text-muted-foreground">夥伴的新密碼英文字母不分大小寫，數字與其他字元必須相同。</p>
+      ) : null}
+      {account.role === "agent" ? (
+        <form action={initialAction} className="mt-3 flex flex-wrap items-center gap-2">
+          <input type="hidden" name="id" value={account.id} />
+          <Button type="submit" variant="outline" className="h-11 bg-white" disabled={initialPending}>
+            {initialPending ? "重設中…" : "重設為初始密碼"}
+          </Button>
+          <p className="text-xs text-muted-foreground">改回共用初始密碼。英文字母不分大小寫，對方需要重新登入。</p>
+        </form>
+      ) : null}
       {state.error ? <p className="mt-2 text-xs text-destructive">{state.error}</p> : null}
       {state.ok ? <p className="mt-2 text-xs text-[#0f6e6b]">{state.ok}</p> : null}
+      {initialState.error ? <p className="mt-2 text-xs text-destructive">{initialState.error}</p> : null}
+      {initialState.ok ? <p className="mt-2 text-xs text-[#0f6e6b]">{initialState.ok}</p> : null}
       {self ? null : (
         <div className="mt-3">
           <AlertDialog>

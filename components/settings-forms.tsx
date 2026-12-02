@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { savePassword, saveProfile } from "@/lib/actions";
 import type { FormState } from "@/lib/types";
+import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, controlClass } from "@/components/field";
@@ -29,7 +30,7 @@ export function PasswordForm({ admin = false }: { admin?: boolean }) {
   return (
     <form action={action} className="grid gap-3">
       <Field label="目前密碼" htmlFor="current" error={state.fieldErrors?.current}>
-        <Input id="current" name="current" type="password" autoComplete="current-password" required className={controlClass} />
+        <PasswordInput id="current" name="current" autoComplete="current-password" required />
       </Field>
       <Field
         label="新密碼"
@@ -37,10 +38,10 @@ export function PasswordForm({ admin = false }: { admin?: boolean }) {
         error={state.fieldErrors?.next}
         hint={admin ? "管理員可設定 1–72 個字元。" : "需為 8–72 個字元。"}
       >
-        <Input id="next" name="next" type="password" autoComplete="new-password" required className={controlClass} />
+        <PasswordInput id="next" name="next" autoComplete="new-password" required />
       </Field>
       <Field label="確認新密碼" htmlFor="confirm" error={state.fieldErrors?.confirm}>
-        <Input id="confirm" name="confirm" type="password" autoComplete="new-password" required className={controlClass} />
+        <PasswordInput id="confirm" name="confirm" autoComplete="new-password" required />
       </Field>
       {state.ok ? <p className="text-sm text-[#0f6e6b]">{state.ok}</p> : null}
       <Button type="submit" className="h-10 w-fit" disabled={pending}>

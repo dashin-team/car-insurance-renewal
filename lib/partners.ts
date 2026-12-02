@@ -1,7 +1,7 @@
 import { insertUser } from "@/lib/data";
 import type { Db } from "@/lib/db";
 import type { JobRank } from "@/lib/org";
-import { hashPassword } from "@/lib/passwords";
+import { hashPartnerPassword } from "@/lib/passwords";
 import { DEFAULT_TEMPLATE } from "@/lib/template";
 
 export type PartnerAccount = {
@@ -107,7 +107,7 @@ export async function seedPartnerAccounts(db: Db): Promise<number> {
   const missing = PARTNER_ACCOUNTS.filter((partner) => !have.has(partner.username.toLowerCase()));
   if (missing.length === 0) return 0;
 
-  const passwordHash = hashPassword(password);
+  const passwordHash = hashPartnerPassword(password);
   let created = 0;
   for (const partner of missing) {
     try {

@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { loginFailure } from "@/lib/account-policy";
-import { DUMMY_PASSWORD_HASH, hashPassword, passwordAccepted, verifyPassword } from "@/lib/passwords";
+import {
+  DUMMY_PASSWORD_HASH,
+  checkPassword,
+  foldPasswordLetters,
+  hashPartnerPassword,
+  hashPassword,
+  passwordAccepted,
+  verifyPassword,
+} from "@/lib/passwords";
 import { validateManagedPassword, validateOwnPassword, validatePassword } from "@/lib/validators";
 
 function sampleInitial(): string {
@@ -18,6 +26,35 @@ function flipFirstLetter(value: string): string {
 function changeLast(value: string): string {
   const last = value.charAt(value.length - 1);
   return value.slice(0, -1) + (last === "9" ? "8" : "9");
+}
+
+function lettersThenDigits(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const first = alphabet[randomBytes(1)[0] % alphabet.length];
+  const second = alphabet[randomBytes(1)[0] % alphabet.length].toLowerCase();
+  const digits = String(100 + (randomBytes(1)[0] % 900));
+  return `${first}${second}${digits}`;
+}
+
+function caseSpellings(value: string): { lower: string; upper: string; mixed: string } {
+  let lower = "";
+  let upper = "";
+  let mixed = "";
+  let letterIndex = 0;
+  for (const char of value) {
+    const letter = (char >= "A" && char <= "Z") || (char >= "a" && char <= "z");
+    if (!letter) {
+      lower += char;
+      upper += char;
+      mixed += char;
+      continue;
+    }
+    lower += char.toLowerCase();
+    upper += char.toUpperCase();
+    mixed += letterIndex % 2 === 0 ? char.toUpperCase() : char.toLowerCase();
+    letterIndex += 1;
+  }
+  return { lower, upper, mixed };
 }
 
 test("letter case of the initial password is accepted only while that hash is current", () => {
@@ -36,6 +73,64 @@ test("letter case of the initial password is accepted only while that hash is cu
   assert.equal(passwordAccepted(initial.slice(0, -1), stored, initial), false);
   assert.equal(passwordAccepted(folded, other, initial), false);
   assert.equal(passwordAccepted(`${flipFirstLetter(initial.slice(0, -1))}!`, hashPassword(`${initial.slice(0, -1)}!`), `${initial.slice(0, -1)}!`), true);
+});
+
+test("partner passwords accept every letter case and reject a different digit", () => {
+  const initial = lettersThenDigits();
+  const spellings = caseSpellings(initial);
+  assert.notEqual(spellings.lower, spellings.upper);
+  assert.equal(spellings.lower, foldPasswordLetters(initial));
+  const variants = [initial, spellings.lower, spellings.upper, spellings.mixed];
+  const wrongDigit = changeLast(spellings.lower);
+
+  const legacy = hashPassword(initial);
+  for (const typed of variants) {
+    const checked = checkPassword(typed, legacy, initial);
+    assert.equal(checked.ok, true);
+    assert.equal(checked.upgradeHash?.startsWith("scrypt-fold$"), true);
+    assert.equal(verifyPassword(spellings.lower, checked.upgradeHash ?? ""), true);
+    assert.equal(verifyPassword(wrongDigit, checked.upgradeHash ?? ""), false);
+    const upgraded = checkPassword(typed, checked.upgradeHash ?? "", undefined);
+    assert.equal(upgraded.ok, true);
+    assert.equal(upgraded.upgradeHash, null);
+  }
+  assert.equal(checkPassword(wrongDigit, legacy, initial).ok, false);
+  assert.equal(checkPassword(wrongDigit, legacy, initial).upgradeHash, null);
+  assert.equal(checkPassword(`${spellings.lower}0`, legacy, initial).ok, false);
+  assert.equal(checkPassword(spellings.lower.slice(0, -1), legacy, initial).ok, false);
+  assert.equal(checkPassword(spellings.upper, legacy, undefined).ok, false);
+  assert.equal(passwordAccepted(spellings.mixed, legacy, initial), true);
+
+  const folded = hashPartnerPassword(initial);
+  for (const typed of variants) {
+    const checked = checkPassword(typed, folded, undefined);
+    assert.equal(checked.ok, true);
+    assert.equal(checked.upgradeHash, null);
+    assert.equal(verifyPassword(typed, folded), true);
+  }
+  assert.equal(checkPassword(wrongDigit, folded, initial).ok, false);
+  assert.equal(verifyPassword(wrongDigit, folded), false);
+  assert.equal(verifyPassword(`${spellings.lower.slice(0, 2)}+${spellings.lower.slice(2)}`, folded), false);
+
+  const marked = `${spellings.lower.slice(0, 2)}-${spellings.lower.slice(2)}`;
+  const markedHash = hashPartnerPassword(marked);
+  assert.equal(verifyPassword(marked.toUpperCase(), markedHash), true);
+  assert.equal(verifyPassword(marked.replace("-", "+"), markedHash), false);
+
+  const custom = `Qw${spellings.lower.slice(-3)}z`;
+  const customHash = hashPassword(custom);
+  assert.notEqual(foldPasswordLetters(custom), custom);
+  assert.equal(checkPassword(custom, customHash, initial).ok, true);
+  assert.equal(checkPassword(custom, customHash, initial).upgradeHash, null);
+  assert.equal(checkPassword(foldPasswordLetters(custom), customHash, initial).ok, false);
+  assert.equal(verifyPassword(custom.toUpperCase(), customHash), false);
+
+  const lowerLegacy = hashPassword(spellings.lower);
+  const fromLower = checkPassword(spellings.lower, lowerLegacy, spellings.lower);
+  assert.equal(fromLower.ok, true);
+  assert.equal(fromLower.upgradeHash?.startsWith("scrypt-fold$"), true);
+  assert.equal(checkPassword(spellings.upper, fromLower.upgradeHash ?? "", undefined).ok, true);
+  assert.equal(checkPassword(wrongDigit, fromLower.upgradeHash ?? "", spellings.lower).ok, false);
 });
 
 test("login rejects a disabled account after the password matches", () => {
@@ -92,7 +187,10 @@ test("managed passwords may use a short env value and own-password rules differ 
     process.env.PARTNER_INITIAL_PASSWORD = short;
     assert.equal(validateManagedPassword(short), null);
     assert.ok(validatePassword(short));
-    assert.ok(validateManagedPassword(flipFirstLetter(short)));
+    assert.equal(validateManagedPassword(flipFirstLetter(short)), null);
+    assert.equal(validateManagedPassword(short.toLowerCase()), null);
+    assert.equal(validateManagedPassword(short.toUpperCase()), null);
+    assert.ok(validateManagedPassword(changeLast(short)));
     assert.equal(validateManagedPassword("a".repeat(8)), null);
     assert.ok(validateManagedPassword("a".repeat(7)));
     assert.equal(validateOwnPassword(short, "admin"), null);
