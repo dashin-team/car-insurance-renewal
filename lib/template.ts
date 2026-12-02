@@ -12,7 +12,7 @@ export const TEMPLATE_VARIABLES = [
   { token: "{{coverage}}", label: "保障內容" },
 ] as const;
 
-export const DEFAULT_TEMPLATE = `{{name}} 您好，我是富邦產險南恩通訊處的 {{agent}}。
+export const DEFAULT_TEMPLATE = `{{name}} 您好，我是 {{agent}}。
 
 提醒您，車牌 {{plate}}（{{model}}）的車險將於 {{expiry}} 到期，{{days}}。
 保險公司：{{insurer}}

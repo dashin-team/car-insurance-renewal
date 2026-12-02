@@ -14,7 +14,7 @@ export default async function SignupPage() {
     return (
       <AuthFrame
         title="未開放註冊"
-        subtitle="請聯絡南恩通訊處的管理員建立帳號。"
+        subtitle="請聯絡管理員建立帳號。"
         footer={
           <Link href="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
             返回登入
