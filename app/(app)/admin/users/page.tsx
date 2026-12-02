@@ -28,7 +28,7 @@ export default async function UsersPage({
         <div>
           <h1 className="text-2xl font-semibold">人員管理</h1>
           <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
-            新增人員、重設密碼、開放或停用登入，以及刪除帳號。只有管理員可以管理人員，夥伴不能變更其他人的帳號。
+            新增人員、設定新密碼、把夥伴重設為共用初始密碼、開放或停用登入，以及刪除帳號。只有管理員可以管理人員，夥伴不能變更其他人的帳號。
             這裡看得到每個人的區、職級、有沒有打進客戶、筆數與最近登入（台北時間），看不到客戶內容。有客戶的帳號必須勾選確認才會刪除。
             夥伴仍只新增與刪除自己的客戶。主管在「轄下」只看自己那一區的打進狀態。
           </p>

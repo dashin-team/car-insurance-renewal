@@ -121,8 +121,11 @@ test("partners are created only for missing usernames and the password is not lo
     assert.equal(fresh?.displayName, "古乃友");
     assert.equal(fresh?.role, "agent");
     assert.equal(fresh?.canLogin, true);
+    assert.equal(fresh?.passwordHash.startsWith("scrypt-fold$"), true);
     assert.equal(verifyPassword(secret, fresh?.passwordHash ?? ""), true);
-    assert.equal(verifyPassword(secret.charAt(0).toLowerCase() + secret.slice(1), fresh?.passwordHash ?? ""), false);
+    assert.equal(verifyPassword(secret.toLowerCase(), fresh?.passwordHash ?? ""), true);
+    assert.equal(verifyPassword(secret.toUpperCase(), fresh?.passwordHash ?? ""), true);
+    assert.equal(verifyPassword(secret.slice(0, -1) + "8", fresh?.passwordHash ?? ""), false);
 
     messages.length = 0;
     assert.equal(await seedPartnerAccounts(db), 0);
@@ -179,6 +182,7 @@ test("startup seed adds all 44 partners and leaves the admin password alone", as
     const admin = await findUserByUsername(db, "南恩");
     assert.equal(admin?.role, "admin");
     assert.equal(verifyPassword(adminPassword, admin?.passwordHash ?? ""), true);
+    assert.equal(verifyPassword(adminPassword.toLowerCase(), admin?.passwordHash ?? ""), false);
     assert.equal(verifyPassword(secret, admin?.passwordHash ?? ""), false);
     const kiwi = await findUserByUsername(db, "kiwi8727");
     assert.equal(kiwi?.displayName, "梁仕翰");
@@ -191,7 +195,10 @@ test("startup seed adds all 44 partners and leaves the admin password alone", as
     assert.equal(renamed?.district, "欣樺區");
     assert.equal(admin?.jobRank, null);
     assert.equal(admin?.district, null);
+    assert.equal(kiwi?.passwordHash.startsWith("scrypt-fold$"), true);
     assert.equal(verifyPassword(secret, kiwi?.passwordHash ?? ""), true);
+    assert.equal(verifyPassword(secret.toLowerCase(), kiwi?.passwordHash ?? ""), true);
+    assert.equal(verifyPassword(secret.slice(0, -1) + "8", kiwi?.passwordHash ?? ""), false);
     const kiwiHash = kiwi?.passwordHash;
     messages.length = 0;
     assert.equal(await seedMissingPartners(db), 0);

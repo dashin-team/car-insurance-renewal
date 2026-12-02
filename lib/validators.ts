@@ -1,4 +1,5 @@
 import type { Role } from "@/lib/constants";
+import { samePasswordLetters } from "@/lib/passwords";
 import { carWriteFields, isCarError, type CarRow } from "@/lib/car-renewals";
 import { scrubCarText } from "@/lib/car-intake";
 import { inputFromWrite } from "@/lib/data";
@@ -22,7 +23,8 @@ export function validatePassword(password: string): string | null {
 
 /**
  * Passwords an admin assigns (new person or reset).
- * Length 8–72, or the exact PARTNER_INITIAL_PASSWORD value when that is shorter.
+ * Length 8–72, or the PARTNER_INITIAL_PASSWORD value when that is shorter.
+ * ASCII letters in that short value may differ in case. Digits must match.
  */
 export function validateManagedPassword(
   password: string,
@@ -30,9 +32,11 @@ export function validateManagedPassword(
 ): string | null {
   if (password.length >= 8 && password.length <= 72) return null;
   const initial = env.PARTNER_INITIAL_PASSWORD;
-  if (initial && password === initial && password.length >= 1 && password.length <= 72) return null;
+  if (initial && samePasswordLetters(password, initial) && password.length >= 1 && password.length <= 72) {
+    return null;
+  }
   if (password.length > 72) return "密碼需為 8–72 個字元。";
-  return "密碼需為 8–72 個字元。短於 8 個字元時，只能使用環境變數 PARTNER_INITIAL_PASSWORD 的值。";
+  return "密碼需為 8–72 個字元。短於 8 個字元時，只能使用環境變數 PARTNER_INITIAL_PASSWORD 的值，英文字母不分大小寫。";
 }
 
 /**

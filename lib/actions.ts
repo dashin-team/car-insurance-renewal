@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import type { ReminderLevel } from "@/lib/constants";
-import { accountDeleteBlock, loginFailure, loginToggleBlock } from "@/lib/account-policy";
+import { accountDeleteBlock, loginDenial, loginToggleBlock, partnerInitialResetError } from "@/lib/account-policy";
 import { applyLineRenewal, clientToRow, isCarError, undoLineRenewal } from "@/lib/car-renewals";
 import { isJobRank, parseDistrict, parseJobRank } from "@/lib/org";
 import { partnerByUsername } from "@/lib/partners";
@@ -36,7 +36,7 @@ import {
 } from "@/lib/data";
 import { taipeiToday } from "@/lib/dates";
 import { getDb, isUniqueViolation } from "@/lib/db";
-import { DUMMY_PASSWORD_HASH, hashPassword, passwordAccepted } from "@/lib/passwords";
+import { DUMMY_PASSWORD_HASH, checkPassword, hashPartnerPassword, hashPassword, passwordAccepted } from "@/lib/passwords";
 import { DEFAULT_TEMPLATE } from "@/lib/template";
 import type { FieldErrors, FormState } from "@/lib/types";
 import {
@@ -65,14 +65,17 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   const password = String(formData.get("password") ?? "");
   const db = await getDb();
   const found = await findUserByUsername(db, username);
-  const failure = loginFailure({
+  const initialPassword = process.env.PARTNER_INITIAL_PASSWORD;
+  const checked = checkPassword(password, found?.passwordHash ?? DUMMY_PASSWORD_HASH, initialPassword);
+  const failure = loginDenial({
     found: Boolean(found),
-    typed: password,
-    storedHash: found?.passwordHash ?? DUMMY_PASSWORD_HASH,
+    passwordOk: checked.ok,
     canLogin: found?.canLogin ?? false,
-    initialPassword: process.env.PARTNER_INITIAL_PASSWORD,
   });
   if (failure || !found) return { error: failure ?? "帳號或密碼不正確。", username };
+  if (checked.upgradeHash && found.role === "agent") {
+    await updatePasswordHash(db, found.id, checked.upgradeHash);
+  }
   await recordLogin(db, found.id, found.username);
   await createSession(found.id);
   redirect("/");
@@ -284,7 +287,7 @@ export async function createAccount(_prev: FormState, formData: FormData): Promi
   try {
     await insertUser(db, {
       username,
-      passwordHash: hashPassword(password),
+      passwordHash: role === "agent" ? hashPartnerPassword(password) : hashPassword(password),
       displayName: displayName.trim(),
       role,
       messageTemplate: DEFAULT_TEMPLATE,
@@ -313,11 +316,33 @@ export async function resetAccountPassword(
   const passwordError = validateManagedPassword(password);
   if (passwordError) return { error: passwordError };
   const db = await getDb();
-  if (!(await findUserById(db, id))) return { error: "找不到這個帳號。" };
-  await updatePasswordHash(db, id, hashPassword(password));
+  const target = await findUserById(db, id);
+  if (!target) return { error: "找不到這個帳號。" };
+  const passwordHash = target.role === "agent" ? hashPartnerPassword(password) : hashPassword(password);
+  await updatePasswordHash(db, id, passwordHash);
   await deleteSessionsForUser(db, id);
   revalidatePath("/admin/users");
-  return { ok: "已重設密碼，對方需要重新登入。" };
+  return { ok: "已設定新密碼，對方需要重新登入。" };
+}
+
+export async function resetPartnerInitialPassword(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  await requireAdmin();
+  const id = Number(formData.get("id"));
+  const initialPassword = process.env.PARTNER_INITIAL_PASSWORD;
+  const db = await getDb();
+  const target = await findUserById(db, id);
+  if (!target) return { error: "找不到這個帳號。" };
+  const blocked = partnerInitialResetError({ role: target.role, initialPassword });
+  if (blocked || !initialPassword) {
+    return { error: blocked ?? "尚未設定共用初始密碼，無法重設。請改為設定一組新密碼。" };
+  }
+  await updatePasswordHash(db, id, hashPartnerPassword(initialPassword));
+  await deleteSessionsForUser(db, id);
+  revalidatePath("/admin/users");
+  return { ok: "已重設為初始密碼，對方需要重新登入。" };
 }
 
 export async function setAccountRole(formData: FormData) {

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync, readFileSync } from "node:fs";
-import { accountDeleteBlock, loginFailure, loginToggleBlock } from "@/lib/account-policy";
+import { randomBytes } from "node:crypto";
+import { accountDeleteBlock, loginFailure, loginToggleBlock, partnerInitialResetError } from "@/lib/account-policy";
 
 test("an unknown username is rejected and is not created by logging in", () => {
   assert.equal(
@@ -85,6 +86,27 @@ test("delete keeps the last admin and requires confirmation when clients exist",
     }),
     null,
   );
+});
+
+test("resetting to the shared initial password is only for a partner when that password is configured", () => {
+  const initial = `K${randomBytes(2).toString("hex")}9`;
+  assert.equal(
+    partnerInitialResetError({ role: "admin", initialPassword: initial }),
+    "只能把夥伴的密碼重設為共用初始密碼。",
+  );
+  assert.equal(
+    partnerInitialResetError({ role: "agent", initialPassword: undefined }),
+    "尚未設定共用初始密碼，無法重設。請改為設定一組新密碼。",
+  );
+  assert.equal(
+    partnerInitialResetError({ role: "agent", initialPassword: "" }),
+    "尚未設定共用初始密碼，無法重設。請改為設定一組新密碼。",
+  );
+  assert.equal(
+    partnerInitialResetError({ role: "agent", initialPassword: "x".repeat(73) }),
+    "尚未設定共用初始密碼，無法重設。請改為設定一組新密碼。",
+  );
+  assert.equal(partnerInitialResetError({ role: "agent", initialPassword: initial }), null);
 });
 
 test("login cannot be disabled for yourself or the last admin", () => {
