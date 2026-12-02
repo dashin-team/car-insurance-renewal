@@ -44,11 +44,10 @@ import {
   validateDisplayName,
   validateManagedPassword,
   validateOwnPassword,
-  validatePassword,
   validateRole,
   validateUsername,
 } from "@/lib/validators";
-import { clearSession, createSession, requireAdmin, requireUser, signupAllowed } from "@/lib/auth";
+import { clearSession, createSession, requireAdmin, requireUser } from "@/lib/auth";
 
 function revalidateClients() {
   revalidatePath("/");
@@ -82,47 +81,6 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
 export async function logout() {
   await clearSession();
   redirect("/login");
-}
-
-export async function signup(_prev: FormState, formData: FormData): Promise<FormState> {
-  if (!signupAllowed()) {
-    return { error: "目前未開放自行註冊，請聯絡管理員建立帳號。" };
-  }
-  const username = String(formData.get("username") ?? "").trim();
-  const displayName = String(formData.get("displayName") ?? "");
-  const password = String(formData.get("password") ?? "");
-  const confirm = String(formData.get("confirm") ?? "");
-  const fieldErrors: FieldErrors = {};
-  const usernameError = validateUsername(username);
-  const nameError = validateDisplayName(displayName);
-  const passwordError = validatePassword(password);
-  if (usernameError) fieldErrors.username = usernameError;
-  if (nameError) fieldErrors.displayName = nameError;
-  if (passwordError) fieldErrors.password = passwordError;
-  if (password !== confirm) fieldErrors.confirm = "兩次輸入的密碼不相同。";
-  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
-  const db = await getDb();
-  if (await findUserByUsername(db, username)) {
-    return { fieldErrors: { username: "這個帳號已經有人使用。" } };
-  }
-
-  try {
-    const id = await insertUser(db, {
-      username,
-      passwordHash: hashPassword(password),
-      displayName: displayName.trim(),
-      role: "agent",
-      messageTemplate: DEFAULT_TEMPLATE,
-    });
-    await createSession(id);
-  } catch (error) {
-    unstable_rethrow(error);
-    if (isUniqueViolation(error)) {
-      return { fieldErrors: { username: "這個帳號已經有人使用。" } };
-    }
-    throw error;
-  }
-  redirect("/");
 }
 
 export async function saveCar(formData: FormData): Promise<FormState> {

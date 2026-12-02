@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { applyOrgDefaults, seedPartnerAccounts } from "@/lib/partners";
+import { applyOrgDefaults } from "@/lib/partners";
 import { hashPassword } from "@/lib/passwords";
 import { MIGRATIONS } from "@/lib/schema";
 import { DEFAULT_TEMPLATE } from "@/lib/template";
@@ -184,7 +184,6 @@ export async function prepareDatabase(db: Db, options?: { seed?: boolean }) {
     }
     if (options?.seed !== false) {
       await ensureAdmin(tx);
-      await seedPartnerAccounts(tx);
       await applyOrgDefaults(tx);
     }
   });

@@ -101,10 +101,6 @@ export async function requireAdmin(): Promise<SessionUser> {
   return user;
 }
 
-export function signupAllowed(): boolean {
-  return process.env.ALLOW_SIGNUP !== "false";
-}
-
 export async function refreshUser(userId: number): Promise<SessionUser | null> {
   const user = await findUserById(await getDb(), userId);
   if (!user) return null;
