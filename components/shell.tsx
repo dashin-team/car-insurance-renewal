@@ -105,7 +105,7 @@ export function AppShell({
             <Link
               href="/claims"
               className="relative grid size-10 place-items-center rounded-lg hover:bg-white/10"
-              aria-label={claimNotices ? `理賠進度追蹤，${claimNotices} 則可申請初判表` : "理賠進度追蹤"}
+              aria-label={claimNotices ? `車禍理賠追蹤，${claimNotices} 則可申請初判表` : "車禍理賠追蹤"}
             >
               <ClipboardList className="size-5" />
               {claimNotices > 0 ? <Count count={claimNotices} /> : null}

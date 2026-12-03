@@ -56,52 +56,34 @@ export function taipeiCalendarDate(value: string): string | null {
   return taipeiToday(date);
 }
 
-function taipeiParts(value: string): { year: string; month: string; day: string; hour: string; minute: string } | null {
-  const trimmed = value.trim();
-  const naive = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(trimmed);
-  if (naive) {
-    const year = Number(naive[1]);
-    const month = Number(naive[2]);
-    const day = Number(naive[3]);
-    const hour = Number(naive[4]);
-    const minute = Number(naive[5]);
-    if (!isRealDate(year, month, day) || hour > 23 || minute > 59) return null;
-    return { year: naive[1], month: naive[2], day: naive[3], hour: naive[4], minute: naive[5] };
-  }
-  const zoned = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(trimmed);
-  if (!zoned || Number.isNaN(new Date(trimmed).getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Taipei",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(trimmed));
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
-  const hour = part("hour") === "24" ? "00" : part("hour");
-  if (!part("year")) return null;
-  return { year: part("year"), month: part("month"), day: part("day"), hour, minute: part("minute") };
-}
-
-/** Store accidents as Taipei local time with an explicit offset. */
-export function canonicalizeAccidentAt(value: string): string | null {
-  const parts = taipeiParts(value);
-  if (!parts) return null;
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:00${TAIPEI_OFFSET}`;
+/** Store a new or edited accident as a Taipei calendar date, without a time of day. */
+export function canonicalizeAccidentDate(value: string): string | null {
+  return taipeiCalendarDate(value);
 }
 
 export function accidentFieldValue(value: string): string {
-  const parts = taipeiParts(value);
-  if (!parts) return "";
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  return taipeiCalendarDate(value) ?? "";
 }
 
 export function formatAccident(value: string): string {
-  const parts = taipeiParts(value);
-  if (!parts) return value;
-  return `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
+  const date = taipeiCalendarDate(value);
+  if (!date) return value;
+  const [year, month, day] = date.split("-");
+  return `${year}/${month}/${day}`;
+}
+
+export function claimStatusClass(status: string): string {
+  if (status === "已結案") return "renewed";
+  if (status === "已送件") return "prep";
+  if (status === "待補件") return "priority";
+  return "contact";
+}
+
+/** Cases still being handled. Closed cases stay on the full list. */
+export function openClaimCases(claims: ClaimRecord[]): ClaimRecord[] {
+  return claims
+    .filter((claim) => claim.status !== "已結案")
+    .sort((left, right) => right.accidentAt.localeCompare(left.accidentAt) || right.id - left.id);
 }
 
 /** The first Taipei date on which a full calendar month has passed since the accident. */
@@ -134,8 +116,8 @@ export function parseClaimFields(raw: {
 }): { ok: true; value: ClaimInput } | { ok: false; error: string } {
   const accidentPerson = scrubCarText(raw.accidentPerson);
   if (!accidentPerson || accidentPerson.length > 40) return { ok: false, error: "事故者需為 1–40 個字。" };
-  const accidentAt = canonicalizeAccidentAt(raw.accidentAt);
-  if (!accidentAt) return { ok: false, error: "請填車禍時間。" };
+  const accidentAt = canonicalizeAccidentDate(raw.accidentAt);
+  if (!accidentAt) return { ok: false, error: "請填車禍日期。" };
   const adjusterName = scrubCarText(raw.adjusterName);
   if (adjusterName.length > 40) return { ok: false, error: "理賠人員需在 40 個字以內。" };
   const adjusterPhone = raw.adjusterPhone.trim();

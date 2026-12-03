@@ -32,7 +32,7 @@ export function appNavItems(user: NavUser): AppNavItem[] {
       label: DOCUMENT_DOWNLOAD_LABEL,
       external: true,
     },
-    { key: "claims", href: "/claims", label: "理賠進度追蹤" },
+    { key: "claims", href: "/claims", label: "車禍理賠追蹤" },
   ];
   if (isSupervisor(user.jobRank, user.district)) {
     items.push({ key: "team", href: "/team", label: "轄下" });
