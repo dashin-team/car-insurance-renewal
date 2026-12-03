@@ -4,7 +4,7 @@ import { listClaims, listClients } from "@/lib/data";
 import { taipeiToday } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 
-export const metadata = { title: "理賠進度追蹤" };
+export const metadata = { title: "車禍理賠追蹤" };
 
 export default async function ClaimsPage() {
   const user = await requireUser();

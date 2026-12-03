@@ -36,7 +36,8 @@ test("文件下載 sits with 總覽 and 客戶 for partners, supervisors, and ad
     partner.map((item) => item.key),
     ["home", "clients", "documents", "claims", "settings"],
   );
-  assert.equal(partner.find((item) => item.key === "claims")?.label, "理賠進度追蹤");
+  assert.equal(partner.find((item) => item.key === "claims")?.label, "車禍理賠追蹤");
+  assert.equal(partner.find((item) => item.key === "claims")?.href, "/claims");
   assert.equal(partner.some((item) => item.key === "team" || item.key === "admin"), false);
   assert.deepEqual(
     supervisor.map((item) => item.key),

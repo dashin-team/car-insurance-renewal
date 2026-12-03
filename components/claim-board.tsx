@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CLAIM_STATUSES, accidentFieldValue, formatAccident, preliminaryEligible } from "@/lib/claims";
+import { CLAIM_STATUSES, accidentFieldValue, claimStatusClass, formatAccident, preliminaryEligible } from "@/lib/claims";
 import { markPreliminaryApplied, removeClaim, saveClaim } from "@/lib/actions";
 import type { ClaimRecord, ClientRecord, FormState } from "@/lib/types";
 
@@ -50,8 +50,8 @@ export function ClaimBoard({
 
   return (
     <div className="car-page">
-      <h1 className="car-title">理賠進度追蹤</h1>
-      <p className="car-note">記下事故者、車禍時間和理賠人員。車禍滿一個月後，總覽會提醒可以申請初判表。</p>
+      <h1 className="car-title">車禍理賠追蹤</h1>
+      <p className="car-note">記下事故者、車禍日期和理賠人員。車禍滿一個月後，總覽會提醒可以申請初判表。</p>
       <div className="car-tools">
         <input
           className="car-search"
@@ -92,7 +92,7 @@ export function ClaimBoard({
           ))
         ) : (
           <div className="car-empty">
-            {claims.length ? "沒有符合的理賠紀錄" : "還沒有理賠紀錄。按「＋新增」記下事故者與車禍時間。"}
+            {claims.length ? "沒有符合的理賠紀錄" : "還沒有理賠紀錄。按「＋新增」記下事故者與車禍日期。"}
           </div>
         )}
       </div>
@@ -124,13 +124,6 @@ export function ClaimBoard({
       ) : null}
     </div>
   );
-}
-
-function statusClass(status: string) {
-  if (status === "已結案") return "renewed";
-  if (status === "已送件") return "prep";
-  if (status === "待補件") return "priority";
-  return "contact";
 }
 
 function ClaimCard({
@@ -167,9 +160,9 @@ function ClaimCard({
         </div>
       </div>
       <div className="car-line">
-        <span className="car-kind">車禍時間</span>
+        <span className="car-kind">車禍日期</span>
         <span>{formatAccident(claim.accidentAt)}</span>
-        <span className={`car-pill ${statusClass(claim.status)}`}>{claim.status}</span>
+        <span className={`car-pill ${claimStatusClass(claim.status)}`}>{claim.status}</span>
       </div>
       <div className="car-line">
         <span className="car-kind">理賠人員</span>
@@ -235,7 +228,7 @@ function ClaimFormDialog({
         }}
       >
         <div className="car-sheet-head">
-          <h2 id="claimSheetTitle">{claim ? "編輯理賠進度" : "新增理賠進度"}</h2>
+          <h2 id="claimSheetTitle">{claim ? "編輯車禍理賠" : "新增車禍理賠"}</h2>
           <button type="button" className="car-close" aria-label="關閉" onClick={onClose}>
             ✕
           </button>
@@ -246,13 +239,8 @@ function ClaimFormDialog({
           <input name="accidentPerson" required maxLength={40} defaultValue={claim?.accidentPerson || ""} autoFocus />
         </label>
         <label className="car-field">
-          車禍時間
-          <input
-            name="accidentAt"
-            type="datetime-local"
-            required
-            defaultValue={claim ? accidentFieldValue(claim.accidentAt) : ""}
-          />
+          車禍日期
+          <input name="accidentAt" type="date" required defaultValue={claim ? accidentFieldValue(claim.accidentAt) : ""} />
         </label>
         <label className="car-field">
           理賠人員

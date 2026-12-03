@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { HomeCarList } from "@/components/car-home-list";
+import { HomeClaimList } from "@/components/home-claim-list";
 import { ExpiryReminders } from "@/components/expiry-reminders";
 import { PreliminaryNotices } from "@/components/preliminary-notices";
 import { requireUser } from "@/lib/auth";
@@ -28,6 +29,13 @@ export default async function DashboardPage() {
         </h1>
       </div>
       <PreliminaryNotices claims={claims} today={today} />
+      <section className="car-home-card" aria-label="車禍理賠追蹤">
+        <div className="car-home-head">
+          <h2>車禍理賠追蹤</h2>
+          <Link href="/claims">查看全部</Link>
+        </div>
+        <HomeClaimList claims={claims} />
+      </section>
       <section className="car-home-card">
         <div className="car-home-head">
           <h2>🚗 車險續保通知</h2>
