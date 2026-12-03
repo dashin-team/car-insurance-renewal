@@ -1,4 +1,5 @@
 import { getDb, type Db } from "@/lib/db";
+import { seedKiwiExamples } from "@/lib/kiwi-examples";
 import { applyOrgDefaults, seedPartnerAccounts } from "@/lib/partners";
 
 let pending: Promise<number> | null = null;
@@ -11,6 +12,7 @@ let pending: Promise<number> | null = null;
 export async function seedMissingPartners(db: Db): Promise<number> {
   const created = await seedPartnerAccounts(db);
   await applyOrgDefaults(db);
+  await seedKiwiExamples(db);
   return created;
 }
 
