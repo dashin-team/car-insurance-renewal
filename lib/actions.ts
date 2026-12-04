@@ -13,6 +13,7 @@ import {
   countEnabledAdmins,
   deleteClaim,
   deleteClient,
+  deleteQuote,
   deleteSessionsForUser,
   deleteUser,
   findUserById,
@@ -20,6 +21,7 @@ import {
   getClient,
   insertClaim,
   insertClient,
+  insertQuote,
   insertUser,
   listClients,
   markClaimPreliminaryApplied,
@@ -32,6 +34,7 @@ import {
   updateCanLogin,
   updateClaim,
   updateClient,
+  updateQuote,
   updateDisplayName,
   updateOrg,
   updatePasswordHash,
@@ -46,6 +49,7 @@ import type { FieldErrors, FormState } from "@/lib/types";
 import {
   carFromForm,
   claimFromForm,
+  quoteFromForm,
   validateDisplayName,
   validateManagedPassword,
   validateOwnPassword,
@@ -64,6 +68,11 @@ function revalidateClients() {
 function revalidateClaims() {
   revalidatePath("/");
   revalidatePath("/claims");
+  revalidatePath("/", "layout");
+}
+
+function revalidateQuotes() {
+  revalidatePath("/quotes");
   revalidatePath("/", "layout");
 }
 
@@ -251,6 +260,39 @@ export async function removeClaim(formData: FormData): Promise<FormState> {
   const removed = await deleteClaim(await getDb(), user.id, id);
   if (!removed) return { error: "找不到這筆理賠，或你沒有權限刪除。" };
   revalidateClaims();
+  return { ok: "已刪除" };
+}
+
+export async function saveQuote(formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const parsed = quoteFromForm(formData);
+  if (!parsed.ok) return { error: parsed.error };
+  const db = await getDb();
+  if (parsed.value.clientId != null && !(await getClient(db, user.id, parsed.value.clientId))) {
+    return { error: "找不到這位客戶，或你沒有權限關聯。" };
+  }
+  const rawId = String(formData.get("id") ?? "");
+  if (!rawId) {
+    const id = await insertQuote(db, user.id, parsed.value);
+    if (id == null) return { error: "找不到這位客戶，或你沒有權限關聯。" };
+    revalidateQuotes();
+    return { ok: "已儲存" };
+  }
+  const id = Number(rawId);
+  if (!Number.isInteger(id)) return { error: "找不到這筆報價單，或你沒有權限修改。" };
+  const saved = await updateQuote(db, user.id, id, parsed.value);
+  if (!saved) return { error: "找不到這筆報價單，或你沒有權限修改。" };
+  revalidateQuotes();
+  return { ok: "已儲存" };
+}
+
+export async function removeQuote(formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = Number(formData.get("id"));
+  if (!Number.isInteger(id)) return { error: "找不到這筆報價單，或你沒有權限刪除。" };
+  const removed = await deleteQuote(await getDb(), user.id, id);
+  if (!removed) return { error: "找不到這筆報價單，或你沒有權限刪除。" };
+  revalidateQuotes();
   return { ok: "已刪除" };
 }
 

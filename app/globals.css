@@ -486,6 +486,25 @@
   resize: vertical;
 }
 
+.car-checks {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.car-checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #1b2a4a;
+  font-size: 14px;
+}
+
+.car-checks input {
+  width: auto;
+  margin: 0;
+}
+
 .car-field input.missing,
 .car-field textarea.missing {
   background: #fff6f4;

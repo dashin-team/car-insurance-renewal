@@ -10,9 +10,11 @@ import {
   insertUser,
   listClaims,
   listClients,
+  listQuotes,
   updateClient,
 } from "@/lib/data";
 import { KIWI_EXAMPLE_NOTE, KIWI_EXAMPLE_USERNAME, seedKiwiExamples } from "@/lib/kiwi-examples";
+import { dueQuoteCount } from "@/lib/quotes";
 import { seedMissingPartners } from "@/lib/partner-seed";
 import { hashPassword } from "@/lib/passwords";
 import { openDatabase } from "@/lib/test-db";
@@ -68,11 +70,19 @@ test("kiwi examples insert once, stay editable, and keep the one-month case", as
     const otherId = await insertUser(db, person("other.partner", "其他夥伴"));
     await insertClient(db, otherId, otherClient);
 
-    assert.equal(await seedKiwiExamples(db, today), 7);
+    assert.equal(await seedKiwiExamples(db, today), 10);
     const clients = await listClients(db, kiwiId);
     const claims = await listClaims(db, kiwiId);
+    const quotes = await listQuotes(db, kiwiId);
     assert.equal(clients.length, 4);
     assert.equal(claims.length, 3);
+    assert.equal(quotes.length, 3);
+    assert.equal(dueQuoteCount(quotes, today), 1);
+    assert.equal(quotes.find((quote) => quote.customerName === "範例報價王")?.clientName, "範例王小明");
+    assert.deepEqual(
+      quotes.map((quote) => quote.appointmentDate),
+      [...quotes.map((quote) => quote.appointmentDate)].sort((left, right) => String(left).localeCompare(String(right))),
+    );
     assert.ok(clients.every((client) => client.name.startsWith("範例") && client.note === KIWI_EXAMPLE_NOTE));
     assert.ok(claims.every((claim) => claim.accidentPerson.startsWith("範例") && claim.progress === KIWI_EXAMPLE_NOTE));
 
@@ -114,6 +124,30 @@ test("kiwi examples insert once, stay editable, and keep the one-month case", as
     assert.equal(await deleteClaim(db, kiwiId, oldClaim.id), true);
     assert.equal(await seedKiwiExamples(db, today), 0);
     assert.equal((await listClaims(db, kiwiId)).length, 2);
+    assert.equal((await listQuotes(db, kiwiId)).length, 3);
+    assert.equal((await listClients(db, otherId)).length, 1);
+  } finally {
+    await db.close();
+  }
+});
+
+test("example quote bookings are added even when example clients already exist", async () => {
+  const db = await openDatabase({ seed: false });
+  try {
+    const kiwiId = await insertUser(db, person(KIWI_EXAMPLE_USERNAME, "梁仕翰"));
+    const otherId = await insertUser(db, person("other.partner", "其他夥伴"));
+    await insertClient(db, kiwiId, { ...otherClient, name: "範例舊客戶", note: KIWI_EXAMPLE_NOTE, plate: "OLD-9001" });
+    await insertClient(db, otherId, otherClient);
+    assert.equal(await seedKiwiExamples(db, today), 3);
+    assert.deepEqual(
+      (await listClients(db, kiwiId)).map((client) => client.name),
+      ["範例舊客戶"],
+    );
+    assert.equal((await listClaims(db, kiwiId)).length, 0);
+    assert.equal((await listQuotes(db, kiwiId)).map((quote) => quote.customerName).join(","), "範例報價王,範例報價陳,範例報價林");
+    assert.equal(await seedKiwiExamples(db, today), 0);
+    assert.equal((await listQuotes(db, kiwiId)).length, 3);
+    assert.equal((await listQuotes(db, otherId)).length, 0);
     assert.equal((await listClients(db, otherId)).length, 1);
   } finally {
     await db.close();

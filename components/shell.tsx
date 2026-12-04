@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  CalendarClock,
   ClipboardList,
   ExternalLink,
   FileDown,
@@ -26,6 +27,7 @@ const ICONS: Record<AppNavKey, typeof LayoutDashboard> = {
   clients: Users,
   documents: FileDown,
   claims: ClipboardList,
+  quotes: CalendarClock,
   team: Network,
   settings: Settings,
   admin: Shield,
@@ -38,15 +40,17 @@ function isCurrent(pathname: string, item: AppNavItem) {
 }
 
 function mobileColumns(count: number) {
-  if (count >= 7) return "grid grid-cols-7";
+  if (count >= 8) return "grid grid-cols-8";
+  if (count === 7) return "grid grid-cols-7";
   if (count === 6) return "grid grid-cols-6";
   if (count === 5) return "grid grid-cols-5";
   return "grid grid-cols-4";
 }
 
-function noticeCount(key: AppNavKey, expiryUnread: number, claimNotices: number) {
+function noticeCount(key: AppNavKey, expiryUnread: number, claimNotices: number, quoteDue: number) {
   if (key === "home") return expiryUnread;
   if (key === "claims") return claimNotices;
+  if (key === "quotes") return quoteDue;
   return 0;
 }
 
@@ -54,11 +58,13 @@ export function AppShell({
   user,
   expiryUnread,
   claimNotices,
+  quoteDue,
   children,
 }: {
   user: SessionUser;
   expiryUnread: number;
   claimNotices: number;
+  quoteDue: number;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -76,7 +82,7 @@ export function AppShell({
               key={item.key}
               item={item}
               current={isCurrent(pathname, item)}
-              unread={noticeCount(item.key, expiryUnread, claimNotices)}
+              unread={noticeCount(item.key, expiryUnread, claimNotices, quoteDue)}
             />
           ))}
         </nav>
@@ -133,7 +139,7 @@ export function AppShell({
             {items.map((item) => {
               const current = isCurrent(pathname, item);
               const Icon = ICONS[item.key];
-              const count = noticeCount(item.key, expiryUnread, claimNotices);
+              const count = noticeCount(item.key, expiryUnread, claimNotices, quoteDue);
               return (
                 <li key={item.key}>
                   <ItemLink

@@ -34,21 +34,25 @@ test("文件下載 sits with 總覽 and 客戶 for partners, supervisors, and ad
 
   assert.deepEqual(
     partner.map((item) => item.key),
-    ["home", "clients", "documents", "claims", "settings"],
+    ["home", "clients", "documents", "claims", "quotes", "settings"],
   );
   assert.equal(partner.find((item) => item.key === "claims")?.label, "車禍理賠追蹤");
   assert.equal(partner.find((item) => item.key === "claims")?.href, "/claims");
+  const quotes = partner.find((item) => item.key === "quotes");
+  assert.equal(quotes?.label, "車險預約報價單");
+  assert.equal(quotes?.href, "/quotes");
+  assert.equal(partner.findIndex((item) => item.key === "quotes"), partner.findIndex((item) => item.key === "claims") + 1);
   assert.equal(partner.some((item) => item.key === "team" || item.key === "admin"), false);
   assert.deepEqual(
     supervisor.map((item) => item.key),
-    ["home", "clients", "documents", "claims", "team", "settings"],
+    ["home", "clients", "documents", "claims", "quotes", "team", "settings"],
   );
   assert.deepEqual(
     admin.map((item) => item.key),
-    ["home", "clients", "documents", "claims", "settings", "admin"],
+    ["home", "clients", "documents", "claims", "quotes", "settings", "admin"],
   );
   assert.deepEqual(
     adminSupervisor.map((item) => item.key),
-    ["home", "clients", "documents", "claims", "team", "settings", "admin"],
+    ["home", "clients", "documents", "claims", "quotes", "team", "settings", "admin"],
   );
 });
