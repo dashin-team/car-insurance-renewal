@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import {
   CalendarClock,
@@ -61,6 +62,25 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const items = appNavItems(user);
+  const mobileNavRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    const list = mobileNavRef.current;
+    if (!list) return;
+    const current = list.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!current) {
+      list.scrollLeft = 0;
+      return;
+    }
+    const listBox = list.getBoundingClientRect();
+    const itemBox = current.getBoundingClientRect();
+    const outOfView = itemBox.left < listBox.left - 1 || itemBox.right > listBox.right + 1;
+    if (!outOfView) {
+      if (list.scrollLeft < 1) list.scrollLeft = 0;
+      return;
+    }
+    current.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [pathname, items.length]);
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_minmax(0,1fr)]">
@@ -127,7 +147,7 @@ export function AppShell({
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           aria-label="主要"
         >
-          <ul className="flex overflow-x-auto">
+          <ul ref={mobileNavRef} className="flex overflow-x-auto">
             {items.map((item) => {
               const current = isCurrent(pathname, item);
               const Icon = ICONS[item.key];

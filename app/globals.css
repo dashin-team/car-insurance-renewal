@@ -430,17 +430,46 @@
   max-height: calc(100dvh - 24px);
   padding: 0 18px 18px;
   overflow: auto;
+  overscroll-behavior: contain;
   background: #fbf8f2;
   border-radius: 18px;
+  -webkit-overflow-scrolling: touch;
 }
 
-.car-sheet > .car-btn,
-.car-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
+.car-sheet.is-split {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.car-sheet.is-split .car-sheet-head {
+  margin: 0;
+  flex: none;
+}
+
+.car-sheet-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 18px 16px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.car-sheet-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
   background: #fbf8f2;
-  padding-top: 8px;
+  border-top: 1px solid #ddd4c4;
+}
+
+.car-sheet-foot .car-btn {
+  min-width: 6.5rem;
 }
 
 .car-sheet-head {
@@ -485,7 +514,7 @@
   font-size: 13px;
 }
 
-.car-field input,
+.car-field input:not([type="checkbox"]),
 .car-field select,
 .car-field textarea {
   width: 100%;
@@ -509,7 +538,8 @@
 
 .car-checks label {
   display: flex;
-  align-items: flex-start;
+  flex-direction: row;
+  align-items: center;
   gap: 8px;
   min-width: 0;
   color: #1b2a4a;
@@ -517,12 +547,17 @@
   line-height: 1.35;
 }
 
+.car-checks label span {
+  min-width: 0;
+}
+
 .car-field .car-checks input[type="checkbox"] {
   width: 1.15rem;
   height: 1.15rem;
-  margin: 1px 0 0;
+  margin: 0;
   padding: 0;
   flex: none;
+  accent-color: #0f2340;
 }
 
 .car-field input.missing,
