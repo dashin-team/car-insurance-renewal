@@ -21,22 +21,25 @@ type NavUser = {
   district: string | null;
 };
 
+const documentsItem: AppNavItem = {
+  key: "documents",
+  href: DOCUMENT_DOWNLOAD_HREF,
+  label: DOCUMENT_DOWNLOAD_LABEL,
+  external: true,
+};
+
 /** Side and mobile navigation for every logged-in role. */
 export function appNavItems(user: NavUser): AppNavItem[] {
   const items: AppNavItem[] = [
     { key: "home", href: "/", label: "總覽" },
     { key: "clients", href: "/clients", label: "客戶" },
-    {
-      key: "documents",
-      href: DOCUMENT_DOWNLOAD_HREF,
-      label: DOCUMENT_DOWNLOAD_LABEL,
-      external: true,
-    },
     { key: "claims", href: "/claims", label: "車禍理賠追蹤" },
     { key: "quotes", href: "/quotes", label: "車險預約報價單" },
   ];
   if (isSupervisor(user.jobRank, user.district)) {
-    items.push({ key: "team", href: "/team", label: "轄下" });
+    items.push(documentsItem, { key: "team", href: "/team", label: "轄下" });
+  } else {
+    items.push(documentsItem);
   }
   items.push({ key: "settings", href: "/settings", label: "設定" });
   if (user.role === "admin") {

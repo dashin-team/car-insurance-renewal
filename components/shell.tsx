@@ -39,14 +39,6 @@ function isCurrent(pathname: string, item: AppNavItem) {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
-function mobileColumns(count: number) {
-  if (count >= 8) return "grid grid-cols-8";
-  if (count === 7) return "grid grid-cols-7";
-  if (count === 6) return "grid grid-cols-6";
-  if (count === 5) return "grid grid-cols-5";
-  return "grid grid-cols-4";
-}
-
 function noticeCount(key: AppNavKey, expiryUnread: number, claimNotices: number, quoteDue: number) {
   if (key === "home") return expiryUnread;
   if (key === "claims") return claimNotices;
@@ -72,7 +64,7 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="hidden bg-[#13262f] text-[#f4efe6] md:flex md:min-h-dvh md:flex-col">
+      <aside className="hidden bg-[#0f2340] text-[#f4efe6] md:flex md:min-h-dvh md:flex-col">
         <div className="px-5 pt-6 pb-5">
           <Brand />
         </div>
@@ -105,7 +97,7 @@ export function AppShell({
       </aside>
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-[#13262f] px-4 py-3 text-[#f4efe6] md:hidden">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-[#0f2340] px-4 py-3 text-[#f4efe6] md:hidden">
           <Brand compact />
           <div className="flex items-center gap-2">
             <Link
@@ -135,28 +127,25 @@ export function AppShell({
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           aria-label="主要"
         >
-          <ul className={mobileColumns(items.length)}>
+          <ul className="flex overflow-x-auto">
             {items.map((item) => {
               const current = isCurrent(pathname, item);
               const Icon = ICONS[item.key];
               const count = noticeCount(item.key, expiryUnread, claimNotices, quoteDue);
               return (
-                <li key={item.key}>
+                <li key={item.key} className="min-w-[4.5rem] flex-1">
                   <ItemLink
                     item={item}
                     current={current}
                     className={cn(
-                      "relative flex h-16 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-[11px] leading-tight",
-                      current ? "text-[#13262f]" : "text-muted-foreground",
+                      "relative flex h-[4.25rem] flex-col items-center justify-center gap-0.5 px-1 text-center text-[10px] leading-[1.15]",
+                      current ? "text-[#0f2340]" : "text-muted-foreground",
                     )}
                   >
-                    <Icon className="size-5" />
-                    <span className="inline-flex items-center gap-0.5">
-                      {item.label}
-                      {item.external ? <ExternalLink className="size-2.5 shrink-0" aria-hidden="true" /> : null}
-                    </span>
+                    <Icon className="size-5 shrink-0" />
+                    <span className="line-clamp-2 max-w-full">{item.label}</span>
                     {count > 0 ? (
-                      <span className="absolute top-1.5 right-[calc(50%-22px)]">
+                      <span className="absolute top-1 right-1">
                         <Count count={count} />
                       </span>
                     ) : null}
@@ -173,8 +162,8 @@ export function AppShell({
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <Link href="/" className="inline-flex max-w-full items-center">
-      <SiteLogo className={compact ? "h-11" : "h-14"} />
+    <Link href="/" className={cn("inline-flex min-w-0 items-center", compact && "max-w-[calc(100%-6.5rem)]")}>
+      <SiteLogo variant="bar" tone="light" className={compact ? "text-sm" : "text-base"} />
     </Link>
   );
 }
@@ -187,7 +176,7 @@ function NavLink({ item, current, unread }: { item: AppNavItem; current: boolean
       current={current}
       className={cn(
         "flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-[#f4efe6]/75 hover:bg-white/10 hover:text-white",
-        current && "bg-white/10 text-white shadow-[inset_3px_0_0_#c4a265]",
+        current && "bg-white/10 text-white shadow-[inset_3px_0_0_#f5a00f]",
       )}
     >
       <Icon className="size-4" />
@@ -226,7 +215,7 @@ function ItemLink({
 
 function Count({ count }: { count: number }) {
   return (
-    <span className="grid min-w-5 place-items-center rounded-full bg-[#c4a265] px-1.5 text-[10px] font-semibold text-[#13262f] tabular">
+    <span className="grid min-w-5 place-items-center rounded-full bg-[#f5a00f] px-1.5 text-[10px] font-semibold text-[#0f2340] tabular">
       {count > 99 ? "99+" : count}
     </span>
   );

@@ -7,7 +7,7 @@ function documents(items: AppNavItem[]) {
   return items.find((item) => item.key === "documents");
 }
 
-test("文件下載 sits with 總覽 and 客戶 for partners, supervisors, and admins", () => {
+test("文件下載 sits directly above 轄下, or above 設定 when there is no 轄下", () => {
   const partner = appNavItems({ role: "agent", jobRank: null, district: null });
   const partnerInDistrict = appNavItems({ role: "agent", jobRank: "CA", district: "欣樺區" });
   const supervisor = appNavItems({ role: "agent", jobRank: "DM", district: "秋藝區" });
@@ -29,12 +29,17 @@ test("文件下載 sits with 總覽 and 客戶 for partners, supervisors, and ad
       items.some((entry) => /富邦|fubon/i.test(entry.label)),
       false,
     );
-    assert.deepEqual(items.slice(0, 3).map((entry) => entry.label), ["總覽", "客戶", "文件下載"]);
+    assert.deepEqual(items.slice(0, 4).map((entry) => entry.label), ["總覽", "客戶", "車禍理賠追蹤", "車險預約報價單"]);
+    const docIndex = items.findIndex((entry) => entry.key === "documents");
+    const teamIndex = items.findIndex((entry) => entry.key === "team");
+    const settingsIndex = items.findIndex((entry) => entry.key === "settings");
+    if (teamIndex >= 0) assert.equal(docIndex, teamIndex - 1);
+    else assert.equal(docIndex, settingsIndex - 1);
   }
 
   assert.deepEqual(
     partner.map((item) => item.key),
-    ["home", "clients", "documents", "claims", "quotes", "settings"],
+    ["home", "clients", "claims", "quotes", "documents", "settings"],
   );
   assert.equal(partner.find((item) => item.key === "claims")?.label, "車禍理賠追蹤");
   assert.equal(partner.find((item) => item.key === "claims")?.href, "/claims");
@@ -45,14 +50,14 @@ test("文件下載 sits with 總覽 and 客戶 for partners, supervisors, and ad
   assert.equal(partner.some((item) => item.key === "team" || item.key === "admin"), false);
   assert.deepEqual(
     supervisor.map((item) => item.key),
-    ["home", "clients", "documents", "claims", "quotes", "team", "settings"],
+    ["home", "clients", "claims", "quotes", "documents", "team", "settings"],
   );
   assert.deepEqual(
     admin.map((item) => item.key),
-    ["home", "clients", "documents", "claims", "quotes", "settings", "admin"],
+    ["home", "clients", "claims", "quotes", "documents", "settings", "admin"],
   );
   assert.deepEqual(
     adminSupervisor.map((item) => item.key),
-    ["home", "clients", "documents", "claims", "quotes", "team", "settings", "admin"],
+    ["home", "clients", "claims", "quotes", "documents", "team", "settings", "admin"],
   );
 });
