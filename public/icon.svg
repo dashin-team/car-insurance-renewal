@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="車險小管家">
+  <rect width="512" height="512" rx="108" fill="#0f2340"/>
+  <g transform="translate(108,22) scale(1.28)">
+    <g transform="translate(0,230) scale(1,-1)">
+      <g transform="translate(-13,23)">
+        <path fill="#ffffff" d="M17 188H116V207H136V188H239V169H136V151H221V51H136V32H243V13H136V-23H116V13H13V32H116V51H35V151H116V169H17ZM55 109H116V132H55ZM136 132V109H201V132ZM55 70H116V91H55ZM136 91V70H201V91Z"/>
+      </g>
+    </g>
+  </g>
+  <g fill="#ffffff">
+    <path d="M58 348c2-12 12-20 26-22l24-32c8-12 20-18 34-18h58c16 0 28 8 36 20l22 30h16c16 0 28 14 28 30v18c0 10-8 16-16 16h-12a28 28 0 0 1-56 0H150a28 28 0 0 1-56 0H70c-12 0-18-8-18-18v-24z"/>
+    <circle cx="122" cy="404" r="22"/>
+    <circle cx="248" cy="404" r="22"/>
+    <circle cx="122" cy="404" r="9" fill="#0f2340"/>
+    <circle cx="248" cy="404" r="9" fill="#0f2340"/>
+    <path fill="#0f2340" d="M124 300h70c10 0 16 5 20 14l12 18H112l12-32z"/>
+  </g>
+  <g fill="#ffffff">
+    <circle cx="332" cy="368" r="16"/>
+    <circle cx="428" cy="368" r="16"/>
+    <circle cx="332" cy="368" r="6" fill="#0f2340"/>
+    <circle cx="428" cy="368" r="6" fill="#0f2340"/>
+    <path d="M316 352c0-22 18-38 42-40h34c16 0 28 8 34 22 2 6 8 10 16 10h6c4 0 6 4 4 8l-6 8c-4 4-10 4-14 0l-4-6c-6 8-16 12-28 12H348c-18 0-32-8-32-14z"/>
+    <path d="M324 328c4-14 18-22 34-22h18c10 0 14 8 12 14H330c-4 0-8 2-6 8z"/>
+    <path d="M408 318l14-26h8l-10 22h16c3 0 5 3 4 6l-3 6H416l-8 12h-10l10-20z"/>
+  </g>
+  <path fill="#f5a00f" d="M46 452c86 40 200 28 300-36 40-26 86-70 112-108-14 22-40 52-72 74-96 60-206 68-292 32-14-6-22 16-48 38z"/>
+</svg>

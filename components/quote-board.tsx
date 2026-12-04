@@ -181,7 +181,7 @@ function QuoteFormDialog({
     <div className="car-modal" role="presentation" onMouseDown={onClose}>
       <form
         key={quote?.id ?? "new"}
-        className="car-sheet"
+        className="car-sheet is-split"
         role="dialog"
         aria-modal="true"
         aria-labelledby="quoteSheetTitle"
@@ -201,6 +201,7 @@ function QuoteFormDialog({
             ✕
           </button>
         </div>
+        <div className="car-sheet-scroll">
         {quote ? <input type="hidden" name="id" value={quote.id} /> : null}
         <label className="car-field">
           客戶姓名
@@ -277,9 +278,15 @@ function QuoteFormDialog({
           </select>
         </label>
         <p className="car-message error">{error}</p>
-        <button type="submit" className="car-btn" disabled={busy}>
-          {busy ? "儲存中…" : "儲存"}
-        </button>
+        </div>
+        <div className="car-sheet-foot">
+          <button type="button" className="car-btn secondary" onClick={onClose}>
+            取消
+          </button>
+          <button type="submit" className="car-btn" disabled={busy}>
+            {busy ? "儲存中…" : "儲存"}
+          </button>
+        </div>
       </form>
     </div>
   );

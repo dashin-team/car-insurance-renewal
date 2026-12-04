@@ -15,7 +15,7 @@ export function AuthFrame({
     <div className="flex min-h-dvh flex-col bg-[#f3efe6] px-5 py-8 sm:px-8">
       <div className="mx-auto my-auto w-full max-w-md py-4">
         <div className="mb-8 flex justify-center">
-          <SiteLogo className="h-auto w-[min(100%,19rem)]" />
+          <SiteLogo />
         </div>
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {subtitle ? <p className="mt-2 text-sm leading-6 text-muted-foreground">{subtitle}</p> : null}
