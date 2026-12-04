@@ -1,10 +1,11 @@
 import type { Role } from "@/lib/constants";
 import { parseClaimFields } from "@/lib/claims";
+import { parseQuoteFields } from "@/lib/quotes";
 import { samePasswordLetters } from "@/lib/passwords";
 import { carWriteFields, isCarError, type CarRow } from "@/lib/car-renewals";
 import { scrubCarText } from "@/lib/car-intake";
 import { inputFromWrite } from "@/lib/data";
-import type { ClaimInput, ClientInput } from "@/lib/types";
+import type { ClaimInput, ClientInput, QuoteInput } from "@/lib/types";
 
 const USERNAME = /^[A-Za-z0-9._-]{3,32}$/;
 
@@ -61,6 +62,25 @@ export function validateDisplayName(name: string): string | null {
 export function validateRole(role: string): Role | null {
   if (role === "admin" || role === "agent") return role;
   return null;
+}
+
+export function quoteFromForm(
+  formData: FormData,
+): { ok: true; value: QuoteInput } | { ok: false; error: string } {
+  return parseQuoteFields({
+    customerName: String(formData.get("customerName") ?? ""),
+    phone: String(formData.get("phone") ?? ""),
+    plate: String(formData.get("plate") ?? ""),
+    carType: String(formData.get("carType") ?? ""),
+    manufactureYm: String(formData.get("manufactureYm") ?? ""),
+    ctDate: String(formData.get("ctDate") ?? ""),
+    voDate: String(formData.get("voDate") ?? ""),
+    coverages: formData.getAll("coverages").map((value) => String(value)),
+    appointmentDate: String(formData.get("appointmentDate") ?? ""),
+    status: String(formData.get("status") ?? ""),
+    note: String(formData.get("note") ?? ""),
+    clientId: String(formData.get("clientId") ?? ""),
+  });
 }
 
 export function claimFromForm(

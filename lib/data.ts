@@ -19,6 +19,8 @@ import type {
   ClientInput,
   ClientRecord,
   LoginEvent,
+  QuoteInput,
+  QuoteRecord,
   ReminderItem,
   TeamMemberStatus,
 } from "@/lib/types";
@@ -737,5 +739,129 @@ export async function markClaimPreliminaryApplied(db: Db, userId: number, claimI
     [now, claimId, userId],
   );
   return true;
+}
+
+const QUOTE_COLUMNS = `q.id, q.user_id, q.client_id, q.customer_name, q.phone, q.plate, q.car_type,
+  q.manufacture_ym, q.ct_date, q.vo_date, q.coverages, q.appointment_date, q.status, q.note,
+  q.created_at, q.updated_at, cl.name AS client_name, cl.plate AS client_plate`;
+
+function mapQuote(row: Row): QuoteRecord {
+  return {
+    id: integer(row, "id"),
+    userId: integer(row, "user_id"),
+    clientId: nullableInteger(row, "client_id"),
+    clientName: nullableText(row, "client_name"),
+    clientPlate: nullableText(row, "client_plate"),
+    customerName: text(row, "customer_name"),
+    phone: text(row, "phone"),
+    plate: text(row, "plate"),
+    carType: text(row, "car_type"),
+    manufactureYm: text(row, "manufacture_ym"),
+    ctDate: isoOrNull(nullableText(row, "ct_date")),
+    voDate: isoOrNull(nullableText(row, "vo_date")),
+    coverages: text(row, "coverages")
+      .split("、")
+      .map((item) => item.trim())
+      .filter(Boolean),
+    appointmentDate: isoOrNull(nullableText(row, "appointment_date")),
+    status: text(row, "status"),
+    note: text(row, "note"),
+    createdAt: text(row, "created_at"),
+    updatedAt: text(row, "updated_at"),
+  };
+}
+
+export async function listQuotes(db: Db, userId: number): Promise<QuoteRecord[]> {
+  const result = await db.query(
+    `SELECT ${QUOTE_COLUMNS}
+     FROM quote_bookings q
+     LEFT JOIN clients cl ON cl.id = q.client_id AND cl.user_id = q.user_id
+     WHERE q.user_id = $1
+     ORDER BY q.appointment_date ASC NULLS LAST, q.id ASC`,
+    [userId],
+  );
+  return result.rows.map(mapQuote);
+}
+
+export async function getQuote(db: Db, userId: number, quoteId: number): Promise<QuoteRecord | null> {
+  const result = await db.query(
+    `SELECT ${QUOTE_COLUMNS}
+     FROM quote_bookings q
+     LEFT JOIN clients cl ON cl.id = q.client_id AND cl.user_id = q.user_id
+     WHERE q.id = $1 AND q.user_id = $2`,
+    [quoteId, userId],
+  );
+  const row = result.rows[0];
+  return row ? mapQuote(row) : null;
+}
+
+export async function insertQuote(db: Db, userId: number, input: QuoteInput): Promise<number | null> {
+  const clientId = await claimClientId(db, userId, input.clientId);
+  if (clientId === false) return null;
+  const now = new Date().toISOString();
+  const result = await db.query<{ id: number | string }>(
+    `INSERT INTO quote_bookings (
+      user_id, client_id, customer_name, phone, plate, car_type, manufacture_ym,
+      ct_date, vo_date, coverages, appointment_date, status, note, created_at, updated_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)
+    RETURNING id`,
+    [
+      userId,
+      clientId,
+      input.customerName,
+      input.phone,
+      input.plate,
+      input.carType,
+      input.manufactureYm,
+      input.ctDate,
+      input.voDate,
+      input.coverages.join("、"),
+      input.appointmentDate,
+      input.status,
+      input.note,
+      now,
+    ],
+  );
+  return Number(result.rows[0]?.id);
+}
+
+export async function updateQuote(
+  db: Db,
+  userId: number,
+  quoteId: number,
+  input: QuoteInput,
+): Promise<boolean> {
+  const clientId = await claimClientId(db, userId, input.clientId);
+  if (clientId === false) return false;
+  const result = await db.query(
+    `UPDATE quote_bookings SET
+      client_id = $1, customer_name = $2, phone = $3, plate = $4, car_type = $5,
+      manufacture_ym = $6, ct_date = $7, vo_date = $8, coverages = $9,
+      appointment_date = $10, status = $11, note = $12, updated_at = $13
+     WHERE id = $14 AND user_id = $15`,
+    [
+      clientId,
+      input.customerName,
+      input.phone,
+      input.plate,
+      input.carType,
+      input.manufactureYm,
+      input.ctDate,
+      input.voDate,
+      input.coverages.join("、"),
+      input.appointmentDate,
+      input.status,
+      input.note,
+      new Date().toISOString(),
+      quoteId,
+      userId,
+    ],
+  );
+  return result.rowCount > 0;
+}
+
+export async function deleteQuote(db: Db, userId: number, quoteId: number): Promise<boolean> {
+  const result = await db.query("DELETE FROM quote_bookings WHERE id = $1 AND user_id = $2", [quoteId, userId]);
+  return result.rowCount > 0;
 }
 

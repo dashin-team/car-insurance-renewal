@@ -6,7 +6,7 @@ export const DOCUMENT_DOWNLOAD_LABEL = "文件下載";
 export const DOCUMENT_DOWNLOAD_HREF =
   "https://www.fubon.com/insurance/home/policyholder/others/document-download/index.html";
 
-export type AppNavKey = "home" | "clients" | "documents" | "claims" | "team" | "settings" | "admin";
+export type AppNavKey = "home" | "clients" | "documents" | "claims" | "quotes" | "team" | "settings" | "admin";
 
 export type AppNavItem = {
   key: AppNavKey;
@@ -33,6 +33,7 @@ export function appNavItems(user: NavUser): AppNavItem[] {
       external: true,
     },
     { key: "claims", href: "/claims", label: "車禍理賠追蹤" },
+    { key: "quotes", href: "/quotes", label: "車險預約報價單" },
   ];
   if (isSupervisor(user.jobRank, user.district)) {
     items.push({ key: "team", href: "/team", label: "轄下" });

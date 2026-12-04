@@ -78,6 +78,30 @@ export type ClaimRecord = ClaimInput & {
   updatedAt: string;
 };
 
+export type QuoteInput = {
+  customerName: string;
+  phone: string;
+  plate: string;
+  carType: string;
+  manufactureYm: string;
+  ctDate: string | null;
+  voDate: string | null;
+  coverages: string[];
+  appointmentDate: string | null;
+  status: string;
+  note: string;
+  clientId: number | null;
+};
+
+export type QuoteRecord = QuoteInput & {
+  id: number;
+  userId: number;
+  clientName: string | null;
+  clientPlate: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type AccountRow = {
   id: number;
   username: string;
